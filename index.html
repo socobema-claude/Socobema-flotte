@@ -15,7 +15,7 @@
 :root{
   --bg:#EEF1EE; --surface:#FFFFFF; --sunk:#E3E8E4; --ink:#17201C; --muted:#5A6862; --line:#D3DBD6;
   --accent:#1E6A49; --accent-ink:#FFFFFF; --signal:#E2A410; --signal-ink:#1E1600;
-  --ram:#1E6A49; --ram-bg:#DDEFE5; --tra:#2B5B8C; --tra-bg:#DCE7F3;
+  --ram:#1E6A49; --ram-bg:#DDEFE5; --tra:#2B5B8C; --tra-bg:#DCE7F3; --ben:#8A5A00; --ben-bg:#F6E7C4;
   --ok:#1E7A45; --ok-bg:#DCF1E3; --warn:#8A5A00; --warn-bg:#FBEBC6; --bad:#B3261E; --bad-bg:#F8DEDB; --info:#2B5B8C; --info-bg:#DCE7F3;
   --f-disp:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
   --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -24,13 +24,13 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#111715; --surface:#19211E; --sunk:#222C28; --ink:#E7EEEA; --muted:#97A59F; --line:#2E3A35;
   --accent:#4FB585; --accent-ink:#06140D; --signal:#F2B630; --signal-ink:#1E1600;
-  --ram:#6CC79A; --ram-bg:#173328; --tra:#7FAEE0; --tra-bg:#182A3D;
+  --ram:#6CC79A; --ram-bg:#173328; --tra:#7FAEE0; --tra-bg:#182A3D; --ben:#E8C27A; --ben-bg:#3A2C12;
   --ok:#6CC79A; --ok-bg:#163126; --warn:#F2C25C; --warn-bg:#3A2C0D; --bad:#F08A80; --bad-bg:#3D1916; --info:#7FAEE0; --info-bg:#182A3D;
   color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#111715; --surface:#19211E; --sunk:#222C28; --ink:#E7EEEA; --muted:#97A59F; --line:#2E3A35;
   --accent:#4FB585; --accent-ink:#06140D; --signal:#F2B630; --signal-ink:#1E1600;
-  --ram:#6CC79A; --ram-bg:#173328; --tra:#7FAEE0; --tra-bg:#182A3D;
+  --ram:#6CC79A; --ram-bg:#173328; --tra:#7FAEE0; --tra-bg:#182A3D; --ben:#E8C27A; --ben-bg:#3A2C12;
   --ok:#6CC79A; --ok-bg:#163126; --warn:#F2C25C; --warn-bg:#3A2C0D; --bad:#F08A80; --bad-bg:#3D1916; --info:#7FAEE0; --info-bg:#182A3D;
   color-scheme:dark}
 *{box-sizing:border-box}
@@ -91,7 +91,7 @@ h3{font-family:var(--f-disp);font-weight:600;font-size:1.05rem;letter-spacing:.0
 .plate{font-family:var(--f-mono);font-weight:600;font-size:.92rem;letter-spacing:.06em;background:#FFFFFF;color:#111;border:2px solid #111;border-radius:5px;padding:1px 8px;white-space:nowrap}
 .pill{display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:600;letter-spacing:.02em;border-radius:999px;padding:3px 9px;white-space:nowrap}
 .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-.p-ram{background:var(--ram-bg);color:var(--ram)}.p-tra{background:var(--tra-bg);color:var(--tra)}
+.p-ram{background:var(--ram-bg);color:var(--ram)}.p-tra{background:var(--tra-bg);color:var(--tra)}.p-ben{background:var(--ben-bg);color:var(--ben)}
 .p-ok{background:var(--ok-bg);color:var(--ok)}.p-warn{background:var(--warn-bg);color:var(--warn)}
 .p-bad{background:var(--bad-bg);color:var(--bad)}.p-info{background:var(--info-bg);color:var(--info)}.p-mut{background:var(--sunk);color:var(--muted)}
 .pill.nodot::before{display:none}
@@ -270,7 +270,7 @@ body.locked::before{background:var(--bg)}
 
 <datalist id="dl-lieux">
   <option value="Magasin SOCOBEMA Mankono"><option value="Port de San-Pedro"><option value="Port d'Abidjan">
-  <option value="Tiéningboué"><option value="Marandallah"><option value="Kongasso"><option value="Sarhala"><option value="Bouandougou"><option value="Séguéla"><option value="Bouaké">
+  <option value="Tiéningboué"><option value="Marandallah"><option value="Kongasso"><option value="Sarhala"><option value="Bouandougou"><option value="Séguéla"><option value="Bouaké"><option value="Carrière de sable"><option value="Bord de rivière (sable)">
 </datalist>
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -306,11 +306,17 @@ const thisMonth=d=>d&&d.slice(0,7)===today().slice(0,7);
 const normPlate=s=>String(s||"").toUpperCase().replace(/\s+/g," ").trim();
 const plateKey=s=>normPlate(s).replace(/[\s\-]/g,"");
 
-const TYPES={ramassage:{l:"Ramassage",c:"p-ram"},transport:{l:"Transport",c:"p-tra"}};
+const TYPES={ramassage:{l:"Ramassage",c:"p-ram"},transport:{l:"Transport",c:"p-tra"},benne:{l:"Benne (sable)",c:"p-ben"}};
+/* Camion benne : enregistré comme type « ramassage » + benne:true (compatible avec les règles Firebase actuelles). */
+const ctype=c=>c?(c.benne?"benne":c.type):"";
+const SABLES=["Sable","Gravier"];
+const isSable=p=>SABLES.includes(p);
+const m3Of=m=>(+m.voyages||0)*(+m.m3Voyage||0);
+const montantSable=m=>(+m.voyages||0)*(+m.prixVoyage||0);
 const CST={disponible:{l:"Disponible",c:"p-ok"},mission:{l:"En mission",c:"p-info"},maintenance:{l:"En maintenance",c:"p-warn"},panne:{l:"En panne",c:"p-bad"}};
 const MANUAL=["disponible","maintenance","panne"];
 const MST={planifiee:{l:"Planifiée",c:"p-mut"},en_cours:{l:"En cours",c:"p-info"},livree:{l:"Livrée",c:"p-ok"},annulee:{l:"Annulée",c:"p-bad"}};
-const PRODUITS=["Cacao","Café","Anacarde","Maïs","Riz","Coton","Intrants","Autre"];
+const PRODUITS=["Cacao","Café","Anacarde","Maïs","Riz","Coton","Intrants","Sable","Gravier","Autre"];
 const CATS=["Carburant","Entretien / vidange","Réparation","Pneus","Frais de route / péage","Salaire chauffeur","Manutention (chargement / déchargement)","Assurance","Visite technique","Autre"];
 const COLL_L={camions:"camion",missions:"mission",depenses:"dépense",gestionnaires:"gestionnaire"};
 const MASC={camions:1,gestionnaires:1};
@@ -581,7 +587,7 @@ function renderLock(){
   if(sig===lockSig) return; lockSig=sig;
   const box=$("#v-lock");
   if(mode==="nocfg"){box.innerHTML=`<div class="lock">${lkHead}<p>La plateforme n'est pas encore reliée à Firebase. Collez la configuration Firebase dans le fichier <b>index.html</b> (étape 5 du guide).</p></div>`;return}
-  if(mode==="loading"){box.innerHTML=`<div class="lock">${lkHead}<p>${slowLoad?"Le chargement prend plus de temps que prévu. Vérifiez la connexion internet, puis réessayez."+(lastErr?" (détail : "+esc(lastErr.code||lastErr.message||"inconnu")+")":""):"Chargement… La première ouverture demande une connexion internet. (version 13)"}</p>${slowLoad?`<button class="lk-btn" type="button" data-reload>Réessayer</button>`:""}</div>`;return}
+  if(mode==="loading"){box.innerHTML=`<div class="lock">${lkHead}<p>${slowLoad?"Le chargement prend plus de temps que prévu. Vérifiez la connexion internet, puis réessayez."+(lastErr?" (détail : "+esc(lastErr.code||lastErr.message||"inconnu")+")":""):"Chargement… La première ouverture demande une connexion internet. (version 14)"}</p>${slowLoad?`<button class="lk-btn" type="button" data-reload>Réessayer</button>`:""}</div>`;return}
   if(mode==="setup"){box.innerHTML=`<form class="lock" id="setup-form" novalidate>${lkHead}
     <p><b>Première installation.</b> Créez l'accès du propriétaire. Cet écran n'apparaît qu'une seule fois.</p>
     <div class="lk-f"><label for="su-mail">Votre adresse Gmail</label><input class="lk-in" id="su-mail" type="email" autocomplete="email" placeholder="exemple@gmail.com"><span class="hint" style="font-size:.8rem;color:var(--muted)">Elle sert seulement si vous oubliez votre code.</span></div>
@@ -669,10 +675,12 @@ function renderTableau(){
   const C=alive("camions"), M=alive("missions"), D=alive("depenses");
   const cnt=k=>C.filter(c=>effStatut(c)===k).length;
   const livMois=M.filter(m=>m.statut==="livree"&&thisMonth(m.date));
-  const tonType=t=>livMois.filter(m=>(camById(m.camionId)||{}).type===t).reduce((s,m)=>s+(+m.poidsKg||0),0)/1000;
+  const tonType=t=>livMois.filter(m=>ctype(camById(m.camionId))===t).reduce((s,m)=>s+(+m.poidsKg||0),0)/1000;
   const depMois=D.filter(d=>thisMonth(d.date)).reduce((s,d)=>s+(+d.montant||0),0);
   const recMois=M.filter(m=>m.facture&&thisMonth(m.date)).reduce((s,m)=>s+(+m.facture.ht||0),0);
   const fraisMois=livMois.reduce((s,m)=>s+(+m.fraisRoute||0),0);
+  const sabMois=livMois.filter(m=>isSable(m.produit)), sabVoy=sabMois.reduce((s,m)=>s+(+m.voyages||0),0), sabM3=sabMois.reduce((s,m)=>s+m3Of(m),0), sabVente=sabMois.reduce((s,m)=>s+montantSable(m),0);
+  const hasBenne=C.some(c=>ctype(c)==="benne")||sabMois.length>0;
   const alerts=[];
   C.forEach(c=>{
     const manq=docsFor(c).filter(([k])=>!c[k]).map(x=>x[1]);
@@ -703,6 +711,7 @@ function renderTableau(){
       <div class="kpi"><div class="l">En mission</div><div class="v num">${cnt("mission")}</div><div class="s">${cnt("maintenance")} en maintenance · ${cnt("panne")} en panne</div></div>
       <div class="kpi"><div class="l">Ramassé ce mois</div><div class="v num">${nb(tonType("ramassage"))} t</div><div class="s">livré au magasin</div></div>
       <div class="kpi"><div class="l">Transporté ce mois</div><div class="v num">${nb(tonType("transport"))} t</div><div class="s">vers ports et acheteurs</div></div>
+      ${hasBenne?`<div class="kpi"><div class="l">Sable ce mois</div><div class="v num">${nb(sabVoy)} <small style="font-size:1rem;color:var(--muted)">voyage${sabVoy>1?"s":""}</small></div><div class="s">${sabM3?nb(sabM3)+" m³ · ":""}${sabVente?"vendu "+fcfa(sabVente):"camions benne"}</div></div>`:""}
       <div class="kpi"><div class="l">Dépenses du mois</div><div class="v num" style="font-size:1.5rem">${fcfa(depMois+fraisMois)}</div><div class="s">dont frais de route ${fcfa(fraisMois)}</div></div>
       <div class="kpi"><div class="l">Résultat du mois</div><div class="v num ${recMois-depMois-fraisMois>=0?"res-pos":"res-neg"}" style="font-size:1.5rem">${fcfa(recMois-depMois-fraisMois)}</div><div class="s">facturé ${fcfa(recMois)} − dépenses · <a href="#" data-goto="rapports">rapport</a></div></div>
     </div>
@@ -714,11 +723,11 @@ function renderTableau(){
 
 function renderCamions(){
   const f=filters.camType, all=alive("camions");
-  const list=all.filter(c=>f==="tous"||c.type===f).sort((a,b)=>(a.type||"").localeCompare(b.type||"")||(a.immat||"").localeCompare(b.immat||""));
+  const list=all.filter(c=>f==="tous"||ctype(c)===f).sort((a,b)=>(ctype(a)||"").localeCompare(ctype(b)||"")||(a.immat||"").localeCompare(b.immat||""));
   const chip=(k,l)=>`<button class="chip" aria-pressed="${f===k}" data-f="camType" data-val="${k}">${l}</button>`;
   $("#v-camions").innerHTML=loadingOr(`
     <div class="bar"><h2>Camions</h2><button class="btn primary w" data-a="newCamion">+ Ajouter un camion</button></div>
-    <div class="chips" style="margin-bottom:14px">${chip("tous","Tous ("+all.length+")")}${chip("ramassage","Ramassage")}${chip("transport","Transport")}</div>
+    <div class="chips" style="margin-bottom:14px">${chip("tous","Tous ("+all.length+")")}${chip("ramassage","Ramassage")}${chip("transport","Transport")}${chip("benne","Benne (sable)")}</div>
     ${list.length?`<div class="list cols">${list.map(camCard).join("")}</div>`:`<div class="empty">Aucun camion dans cette catégorie.<br><button class="btn primary w" data-a="newCamion">Ajouter un camion</button></div>`}`);
 }
 function docSummary(c){
@@ -735,7 +744,7 @@ function camCard(c){
   const stCtl=st==="mission"?pill(CST,"mission"):
     `<select class="status" data-camst="${c.id}" aria-label="Statut du camion ${esc(c.immat)}"${canWrite?"":" disabled"}>${MANUAL.map(k=>`<option value="${k}"${st===k?" selected":""}>${CST[k].l}</option>`).join("")}</select>`;
   return `<div class="card">
-    <div class="row between"><div class="row">${plates(c)}${pill(TYPES,c.type)}</div>${stCtl}</div>
+    <div class="row between"><div class="row">${plates(c)}${pill(TYPES,ctype(c))}</div>${stCtl}</div>
     ${am?`<div class="meta">Mission en cours : <b>${esc(am.origine)} → ${esc(am.destination)}</b></div>`:""}
     <div class="meta"><span>${esc(c.marque||"Marque ?")}</span><span>Capacité <b>${c.capaciteT?nb(c.capaciteT)+" t":"—"}</b></span>${c.km?`<span>Compteur <b>${nb(c.km)} km</b></span>`:""}</div>
     <div class="meta"><span>Chauffeur <b>${esc(c.chauffeur||"non affecté")}</b></span>${c.telChauffeur?`<span class="num">${esc(c.telChauffeur)}</span>`:""}</div>
@@ -761,9 +770,9 @@ function missionCard(m){
   const next=m.statut==="planifiee"?`<button class="btn sm primary" data-a="startM" data-id="${m.id}">Démarrer</button>`:m.statut==="en_cours"?`<button class="btn sm primary" data-a="doneM" data-id="${m.id}">Marquer livrée</button>`:"";
   const over=c.capaciteT&&m.poidsKg>c.capaciteT*1000;
   return `<div class="card">
-    <div class="row between"><div class="row">${plateOf(m.camionId)}${pill(TYPES,c.type)}</div>${pill(MST,m.statut)}</div>
+    <div class="row between"><div class="row">${plateOf(m.camionId)}${pill(TYPES,ctype(c))}</div>${pill(MST,m.statut)}</div>
     <div class="route">${esc(m.origine||"?")}<span>→</span>${esc(m.destination||"?")}</div>
-    <div class="meta"><span>${fdate(m.date)}</span><span><b>${esc(m.produit||"")}</b></span>${m.sacs?`<span><b class="num">${nb(m.sacs)}</b> sacs</span>`:""}${m.poidsKg?`<span><b class="num">${nb(m.poidsKg/1000)}</b> t</span>${over?' <span class="pill p-warn nodot">Surcharge</span>':""}`:""}${m.fraisRoute?`<span>Frais <b>${fcfa(m.fraisRoute)}</b></span>`:""}${m.bordereau?`<span>Bordereau <b>${esc(m.bordereau)}</b></span>`:""}</div>
+    <div class="meta"><span>${fdate(m.date)}</span><span><b>${esc(m.produit||"")}</b></span>${isSable(m.produit)&&m.voyages?`<span><b class="num">${nb(m.voyages)}</b> voyage${m.voyages>1?"s":""}</span>${m3Of(m)?`<span><b class="num">${nb(m3Of(m))}</b> m³</span>`:""}${montantSable(m)?`<span>Vente <b>${fcfa(montantSable(m))}</b></span>`:""}`:""}${isSable(m.produit)&&m.client?`<span>Client <b>${esc(m.client)}</b></span>`:""}${m.sacs?`<span><b class="num">${nb(m.sacs)}</b> sacs</span>`:""}${m.poidsKg?`<span><b class="num">${nb(m.poidsKg/1000)}</b> t</span>${over?' <span class="pill p-warn nodot">Surcharge</span>':""}`:""}${m.fraisRoute?`<span>Frais <b>${fcfa(m.fraisRoute)}</b></span>`:""}${m.bordereau?`<span>Bordereau <b>${esc(m.bordereau)}</b></span>`:""}</div>
     ${m.notes?`<div class="meta">${esc(m.notes)}</div>`:""}
     ${m.facture?`<div class="meta"><span class="pill p-info nodot">Facture ${esc(m.facture.num)}</span><span>Facturé <b>${fcfa(m.facture.ttc)}</b></span><span>Dépenses <b>${fcfa(missionCosts(m.id).total)}</b></span><span>Résultat <b class="${m.facture.ht-missionCosts(m.id).total>=0?"res-pos":"res-neg"}">${fcfa(m.facture.ht-missionCosts(m.id).total)}</b></span></div>`:""}
     <div class="row w" style="justify-content:flex-end">${next}${m.statut==="livree"?`<button class="btn sm${m.facture?"":" primary"}" type="button" data-clo="${m.id}">${m.facture?"Facture & coûts":"Clôturer : facture & coûts"}</button>`:""}<button class="btn sm" data-a="edit" data-c="missions" data-id="${m.id}">Modifier</button><button class="btn sm ghost" data-a="del" data-c="missions" data-id="${m.id}">Supprimer</button></div>
@@ -1002,7 +1011,7 @@ function renderDocuments(){
     </div>
     <div class="chips" style="margin-bottom:12px">${chip("tous","Tous les camions")}${chip("traiter","À traiter")}</div>
     ${list.length?`<div class="panel scroll" style="padding:0 6px"><table><thead><tr><th>Camion</th>${COLS.map(d=>`<th>${d[1]}</th>`).join("")}<th class="w"></th></tr></thead><tbody>
-      ${list.map(({c,sts})=>`<tr><td class="doc">${plates(c)}<div class="trace" style="margin-top:4px">${TYPES[c.type]?TYPES[c.type].l:""}</div></td>${COLS.map(([k])=>docsFor(c).some(d=>d[0]===k)?`<td class="doc"><div class="doc-cell">${docPill(docSt(c,k))}<span class="dd">${c[k]?fdate(c[k]):"—"}</span>${pieceBtn(c,k)}</div></td>`:`<td class="doc"><span class="dd" style="color:var(--muted)">Sans remorque</span></td>`).join("")}<td class="doc w"><button class="btn sm" data-a="edit" data-c="camions" data-id="${c.id}">Mettre à jour</button></td></tr>`).join("")}
+      ${list.map(({c,sts})=>`<tr><td class="doc">${plates(c)}<div class="trace" style="margin-top:4px">${TYPES[ctype(c)]?TYPES[ctype(c)].l:""}</div></td>${COLS.map(([k])=>docsFor(c).some(d=>d[0]===k)?`<td class="doc"><div class="doc-cell">${docPill(docSt(c,k))}<span class="dd">${c[k]?fdate(c[k]):"—"}</span>${pieceBtn(c,k)}</div></td>`:`<td class="doc"><span class="dd" style="color:var(--muted)">Sans remorque</span></td>`).join("")}<td class="doc w"><button class="btn sm" data-a="edit" data-c="camions" data-id="${c.id}">Mettre à jour</button></td></tr>`).join("")}
     </tbody></table></div>`:`<div class="empty">Aucun document à traiter. Tout est en règle.</div>`}`}`);
 }
 
@@ -1026,7 +1035,7 @@ function renderDepenses(){
         ${cats.length?cats.map(([k,v])=>`<div class="cat"><span>${esc(k)}</span><b class="num">${fcfa(v)}</b><div class="track"><i style="width:${Math.max(3,v/max*100)}%"></i></div></div>`).join(""):`<p style="color:var(--muted);margin:0;font-size:.9rem">Aucune dépense ce mois.</p>`}
       </div>
       <div class="panel"><h3>${esc(moisNom)} · par camion</h3>
-        ${camRows.length?`<div class="scroll"><table><thead><tr><th>Camion</th><th>Type</th><th class="r">Montant</th></tr></thead><tbody>${camRows.map(([id,v])=>`<tr><td>${plateOf(id)}</td><td>${pill(TYPES,(camById(id)||{}).type)}</td><td class="r num">${fcfa(v)}</td></tr>`).join("")}</tbody></table></div>`:`<p style="color:var(--muted);margin:0;font-size:.9rem">Rien à afficher.</p>`}
+        ${camRows.length?`<div class="scroll"><table><thead><tr><th>Camion</th><th>Type</th><th class="r">Montant</th></tr></thead><tbody>${camRows.map(([id,v])=>`<tr><td>${plateOf(id)}</td><td>${pill(TYPES,ctype(camById(id)))}</td><td class="r num">${fcfa(v)}</td></tr>`).join("")}</tbody></table></div>`:`<p style="color:var(--muted);margin:0;font-size:.9rem">Rien à afficher.</p>`}
       </div>
     </div>
     <div class="panel"><h3>Historique</h3>
@@ -1037,14 +1046,15 @@ function renderDepenses(){
 }
 
 /* ---------- Formulaires ---------- */
-const camOpts=keepId=>state.camions.filter(c=>!c.supprime||c.id===keepId).map(c=>[c.id,`${platesTxt(c)} · ${TYPES[c.type]?TYPES[c.type].l:""}${effStatut(c)!=="disponible"?" ("+CST[effStatut(c)].l.toLowerCase()+")":""}`]);
+const camOpts=keepId=>state.camions.filter(c=>!c.supprime||c.id===keepId).map(c=>[c.id,`${platesTxt(c)} · ${TYPES[ctype(c)]?TYPES[ctype(c)].l:""}${effStatut(c)!=="disponible"?" ("+CST[effStatut(c)].l.toLowerCase()+")":""}`]);
 const FORMS={
   camions:{fields:cur=>[
     {k:"immat",l:"Immatriculation (tête / carrosserie)",req:1,ph:"1234 AB 01"},
     {k:"immatRemorque",l:"Immatriculation remorque (arrière)",ph:"5678 CD 01",hint:"Camions de transport vers le port : numéro de la remorque, à l'arrière"},
-    {k:"type",l:"Type de camion",type:"select",opts:[["ramassage","Ramassage (bord champ → magasin)"],["transport","Transport (magasin → port / acheteur)"]],req:1},
+    {k:"type",l:"Type de camion",type:"select",opts:[["ramassage","Ramassage (bord champ → magasin)"],["transport","Transport (magasin → port / acheteur)"],["benne","Benne : ramassage de sable (carrière → chantier)"]],req:1},
     {k:"marque",l:"Marque / modèle",ph:"Mercedes Actros, Renault…"},
     {k:"capaciteT",l:"Capacité (tonnes)",type:"number",step:"0.5",hint:"Sert à détecter les surcharges"},
+    {k:"m3Benne",l:"Volume de la benne (m³)",type:"number",step:"0.5",ben:1,hint:"Ex. 10, 16 ou 20 m³ : proposé par défaut dans les voyages de sable"},
     {k:"chauffeur",l:"Chauffeur"},
     {k:"telChauffeur",l:"Téléphone chauffeur",type:"tel",ph:"07 00 00 00 00"},
     {k:"statut",l:"Statut",type:"select",opts:MANUAL.map(k=>[k,CST[k].l]),def:"disponible",hint:"« En mission » est réglé automatiquement par les missions"},
@@ -1065,10 +1075,14 @@ const FORMS={
     {k:"origine",l:"Départ",list:"dl-lieux",req:1,ph:"Village, section ou magasin"},
     {k:"destination",l:"Arrivée",list:"dl-lieux",req:1,ph:"Magasin, port…"},
     {k:"produit",l:"Produit",type:"select",opts:PRODUITS.map(p=>[p,p]),def:"Cacao"},
-    {k:"sacs",l:"Nombre de sacs",type:"number",step:"1"},
-    {k:"poidsKg",l:"Poids total (kg)",type:"number"},
+    {k:"sacs",l:"Nombre de sacs",type:"number",step:"1",nsab:1},
+    {k:"poidsKg",l:"Poids total (kg)",type:"number",nsab:1},
+    {k:"client",l:"Client / chantier",sab:1,full:1,ph:"Nom du client ou du chantier livré"},
+    {k:"voyages",l:"Nombre de voyages",type:"number",step:"1",sab:1,def:1},
+    {k:"m3Voyage",l:"Volume par voyage (m³)",type:"number",step:"0.5",sab:1,def:(camById(cur.camionId)||{}).m3Benne||""},
+    {k:"prixVoyage",l:"Prix d'un voyage (FCFA)",type:"number",step:"1",sab:1,hint:"Sable livré au client, par voyage"},
     {k:"fraisRoute",l:"Frais de route (FCFA)",type:"number",step:"1"},
-    {k:"bordereau",l:"N° bordereau / connaissement",full:1},
+    {k:"bordereau",l:"N° bordereau / connaissement",full:1,nsab:1},
     {k:"notes",l:"Remarques",type:"textarea",full:1}]},
   depenses:{fields:cur=>[
     {k:"camionId",l:"Camion",type:"select",opts:camOpts(cur.camionId),req:1,full:1},
@@ -1081,7 +1095,7 @@ const FORMS={
     {k:"nom",l:"Nom du gestionnaire",req:1,full:1,ph:"Prénom et nom"},
     {k:"tel",l:"Téléphone",type:"tel",ph:"07 00 00 00 00",full:1}]}
 };
-const NUMS=["capaciteT","km","sacs","poidsKg","fraisRoute","montant","litres"];
+const NUMS=["capaciteT","km","sacs","poidsKg","fraisRoute","montant","litres","voyages","m3Voyage","prixVoyage","m3Benne"];
 const LABEL={};for(const c in FORMS) FORMS[c].fields({}).forEach(f=>LABEL[f.k]=f.l);
 
 function validate(coll,o,id,ctx){
@@ -1125,7 +1139,17 @@ function validate(coll,o,id,ctx){
     if(o.statut==="livree"&&o.date>t) warn("Mission marquée livrée avec une date future.");
     if(o.date&&daysTo(o.date)<-365) warn("La date a plus d'un an.");
     if(o.bordereau){const dup=alive("missions").find(m=>m.id!==id&&m.bordereau&&m.bordereau.trim().toLowerCase()===o.bordereau.trim().toLowerCase()); if(dup) err("bordereau",`Le bordereau ${o.bordereau} est déjà utilisé (mission du ${fdate(dup.date)}).`)}
-    if(o.statut==="livree"&&!o.poidsKg&&!o.sacs) warn("Mission livrée sans poids ni nombre de sacs : le tonnage du mois sera faux.");
+    if(isSable(o.produit)){
+      if(o.statut==="livree"&&!o.voyages) warn("Ramassage de sable livré sans nombre de voyages : le total du mois sera faux.");
+      if(o.voyages&&(o.voyages%1!==0)) err("voyages","Le nombre de voyages doit être un nombre entier.");
+      if(o.voyages>50) warn(`${nb(o.voyages)} voyages pour une seule mission : vérifiez le chiffre.`);
+      if(o.m3Voyage>40) warn(`Volume par voyage élevé : ${nb(o.m3Voyage)} m³.`);
+      if(c&&c.m3Benne&&o.m3Voyage>c.m3Benne) warn(`Surcharge : ${nb(o.m3Voyage)} m³ pour une benne de ${nb(c.m3Benne)} m³.`);
+      if(c&&ctype(c)!=="benne") warn(`Le camion ${c.immat} n'est pas enregistré comme camion benne.`);
+    } else {
+      if(o.statut==="livree"&&!o.poidsKg&&!o.sacs) warn("Mission livrée sans poids ni nombre de sacs : le tonnage du mois sera faux.");
+      if(c&&ctype(c)==="benne") warn(`Le camion ${c.immat} est une benne : le produit choisi est « ${o.produit} ». Est-ce voulu ?`);
+    }
   }
   if(coll==="depenses"){
     if(o.montant===0) err("montant","Le montant doit être supérieur à zéro.");
@@ -1154,13 +1178,25 @@ function toggleRemorque(){
   const t=$("#f-camions-type"); if(!t) return;
   ["immatRemorque","assuranceRemExp","visiteRemExp"].forEach(k=>{const r=$("#f-camions-"+k); if(r) r.closest(".fld").hidden=t.value!=="transport"});
 }
-document.addEventListener("change",e=>{if(e.target.id==="f-camions-type") toggleRemorque()});
+function toggleSable(fromCam){
+  const p=$("#f-missions-produit"); if(!p) return;
+  if(fromCam){const c=camById(($("#f-missions-camionId")||{}).value); const isB=ctype(c)==="benne";
+    if(isB&&!isSable(p.value)) p.value="Sable";
+    const v=$("#f-missions-m3Voyage"); if(isB&&v&&!v.value&&c.m3Benne) v.value=c.m3Benne}
+  const s=isSable(p.value);
+  FORMS.missions.fields({}).forEach(f=>{const el=$("#f-missions-"+f.k); if(el&&(f.sab||f.nsab)) el.closest(".fld").hidden=f.sab?!s:s});
+  const o=$("#f-missions-origine"), d=$("#f-missions-destination");
+  if(o) o.placeholder=s?"Carrière, bord de rivière…":"Village, section ou magasin";
+  if(d) d.placeholder=s?"Chantier ou client":"Magasin, port…";
+}
+function toggleBenne(){const t=$("#f-camions-type"),r=$("#f-camions-m3Benne"); if(t&&r) r.closest(".fld").hidden=t.value!=="benne"}
+document.addEventListener("change",e=>{if(e.target.id==="f-camions-type"){toggleRemorque();toggleBenne()} if(e.target.id==="f-missions-produit") toggleSable(); if(e.target.id==="f-missions-camionId") toggleSable(true)});
 function openForm(coll,id){
   const cur=id?(state[coll].find(x=>x.id===id)||{}):{};
   const L=COLL_L[coll];
   $("#dlg-t").textContent=id?(coll==="camions"?"Modifier la fiche camion":`Modifier ${MASC[coll]?"le":"la"} ${L}`):(MASC[coll]?"Nouveau ":"Nouvelle ")+L;
   $("#dlg-b").innerHTML=`<div class="msgs" id="dlg-msgs"></div>`+FORMS[coll].fields(cur).map(f=>{
-    let v=cur[f.k]??f.def??""; if(f.k==="statut"&&coll==="camions"&&!MANUAL.includes(v)) v="disponible";
+    let v=cur[f.k]??f.def??""; if(f.k==="statut"&&coll==="camions"&&!MANUAL.includes(v)) v="disponible"; if(f.k==="type"&&coll==="camions"&&cur.benne) v="benne";
     const idf="f-"+coll+"-"+f.k; let inp;
     if(f.type==="select") inp=`<select id="${idf}" name="${f.k}">${f.req&&!v?`<option value="">Choisir…</option>`:""}${f.opts.map(([k,l])=>`<option value="${esc(k)}"${String(v)===String(k)?" selected":""}>${esc(l)}</option>`).join("")}</select>`;
     else if(f.type==="textarea") inp=`<textarea id="${idf}" name="${f.k}" maxlength="500" placeholder="${esc(f.ph||"")}">${esc(v)}</textarea>`;
@@ -1169,14 +1205,17 @@ function openForm(coll,id){
   }).join("");
   $("#dlg-f").innerHTML=`<button type="button" class="btn" data-close>Annuler</button><button type="submit" class="btn primary" id="dlg-ok">${id?"Enregistrer":"Ajouter"}</button>`;
   ctx={kind:"form",coll,id,openedMaj:cur.majLe||null,confirmed:false,saving:false,label:id?"Enregistrer":"Ajouter"};
-  if(coll==="camions") toggleRemorque();
+  if(coll==="camions"){toggleRemorque();toggleBenne()}
+  if(coll==="missions") toggleSable(!id);
   if(!$("#dlg").open) $("#dlg").showModal();
 }
 function readForm(coll){
   const o={},fd=new FormData($("#frm"));
   for(const [k,v] of fd.entries()){const s=String(v).trim(); o[k]=NUMS.includes(k)?(s===""?null:Number(s.replace(",",".").replace(/\s/g,""))):s}
   if(o.immat) o.immat=normPlate(o.immat);
-  if(coll==="camions"){ if(o.type!=="transport"){o.immatRemorque="";o.assuranceRemExp="";o.visiteRemExp=""} if(o.immatRemorque) o.immatRemorque=normPlate(o.immatRemorque); }
+  if(coll==="camions"){ if(o.type!=="transport"){o.immatRemorque="";o.assuranceRemExp="";o.visiteRemExp=""} if(o.immatRemorque) o.immatRemorque=normPlate(o.immatRemorque);
+    if(o.type==="benne"){o.type="ramassage";o.benne=true} else {o.benne=false;o.m3Benne=null} }
+  if(coll==="missions"){ if(isSable(o.produit)){o.sacs=null;o.poidsKg=null;o.bordereau=""} else {o.voyages=null;o.m3Voyage=null;o.prixVoyage=null} }
   return o;
 }
 function openConfirm(title,msg,label,fn,danger=true){
@@ -1240,8 +1279,8 @@ function csv(rows,cols){
 }
 const immat=id=>(camById(id)||{}).immat||"";
 const EXPORTS={
-  camions:()=>csv(alive("camions"),[["immat","Immatriculation tête"],["immatRemorque","Immatriculation remorque"],[r=>TYPES[r.type]?TYPES[r.type].l:"","Type"],["marque","Marque"],["capaciteT","Capacité (t)"],["chauffeur","Chauffeur"],["telChauffeur","Téléphone"],[r=>CST[effStatut(r)].l,"Statut"],["km","Compteur (km)"],["assuranceExp","Fin assurance"],["visiteExp","Fin visite technique"],["vignetteExp","Fin vignette"],["stationnementExp","Fin carte de stationnement"],["transportExp","Fin carte de transport"],["patenteExp","Fin patente de transport"],["assuranceRemExp","Fin assurance remorque"],["visiteRemExp","Fin visite remorque"],["notes","Remarques"]]),
-  missions:()=>csv(alive("missions").sort(byDateDesc),[["date","Date"],[r=>immat(r.camionId),"Camion"],[r=>(MST[r.statut]||{}).l,"Statut"],["origine","Départ"],["destination","Arrivée"],["produit","Produit"],["sacs","Sacs"],["poidsKg","Poids (kg)"],["fraisRoute","Frais de route (FCFA)"],["bordereau","Bordereau"],["notes","Remarques"]]),
+  camions:()=>csv(alive("camions"),[["immat","Immatriculation tête"],["immatRemorque","Immatriculation remorque"],[r=>TYPES[ctype(r)]?TYPES[ctype(r)].l:"","Type"],["marque","Marque"],["capaciteT","Capacité (t)"],["chauffeur","Chauffeur"],["telChauffeur","Téléphone"],[r=>CST[effStatut(r)].l,"Statut"],["km","Compteur (km)"],["assuranceExp","Fin assurance"],["visiteExp","Fin visite technique"],["vignetteExp","Fin vignette"],["stationnementExp","Fin carte de stationnement"],["transportExp","Fin carte de transport"],["patenteExp","Fin patente de transport"],["assuranceRemExp","Fin assurance remorque"],["visiteRemExp","Fin visite remorque"],["notes","Remarques"]]),
+  missions:()=>csv(alive("missions").sort(byDateDesc),[["date","Date"],[r=>immat(r.camionId),"Camion"],[r=>(MST[r.statut]||{}).l,"Statut"],["origine","Départ"],["destination","Arrivée"],["produit","Produit"],["sacs","Sacs"],["poidsKg","Poids (kg)"],["voyages","Voyages (sable)"],[r=>m3Of(r)||"","Volume (m³)"],["prixVoyage","Prix par voyage (FCFA)"],["client","Client / chantier"],["fraisRoute","Frais de route (FCFA)"],["bordereau","Bordereau"],["notes","Remarques"]]),
   depenses:()=>csv(alive("depenses").sort(byDateDesc),[["date","Date"],[r=>immat(r.camionId),"Camion"],["categorie","Catégorie"],["montant","Montant (FCFA)"],["litres","Litres"],["note","Détail"]])
 };
 async function exportColl(coll){
@@ -1418,15 +1457,15 @@ function openCloture(mid){
   const m=state.missions.find(x=>x.id===mid); if(!m) return;
   if(!canWrite){ if(m.facture) return showInvoice(mid,"facture"); toast("Lecture seule.");return }
   const c=camById(m.camionId)||{}, f=m.facture||{}, cost=missionCosts(mid);
-  const t=(m.poidsKg||0)/1000;
+  const t=(m.poidsKg||0)/1000, defMode=isSable(m.produit)?"voyage":"tonne", voy=+m.voyages||0;
   const val=k=>{const name=cloCatName(k);return cost.by[name]||""};
   $("#dlg-t").textContent=(m.facture?"Facture & coûts":"Clôture de la mission");
   $("#dlg-b").innerHTML=`<div class="msgs" id="dlg-msgs"></div>
-    <p class="confirm" style="font-size:.9rem">${esc(m.origine)} → ${esc(m.destination)} · ${fdate(m.date)} · ${esc(m.produit||"")}${t?" · "+nb(t)+" t":""} · ${esc(platesTxt(c))}</p>
+    <p class="confirm" style="font-size:.9rem">${esc(m.origine)} → ${esc(m.destination)} · ${fdate(m.date)} · ${esc(m.produit||"")}${t?" · "+nb(t)+" t":""}${voy?" · "+nb(voy)+" voyage"+(voy>1?"s":""):""} · ${esc(platesTxt(c))}</p>
     <h3 style="grid-column:1/-1;margin:4px 0 0">1. Transport facturé au client</h3>
-    <div class="fld full"><label for="clo-client">Client</label><input id="clo-client" maxlength="120" value="${esc(f.client||m.client||"")}" placeholder="Nom de l'acheteur ou de l'exportateur"></div>
-    <div class="fld"><label for="clo-mode">Tarif</label><select id="clo-mode"><option value="tonne"${(f.mode||"tonne")==="tonne"?" selected":""}>Par tonne</option><option value="forfait"${f.mode==="forfait"?" selected":""}>Forfait (prix global)</option></select></div>
-    <div class="fld"><label for="clo-pu" id="clo-pu-l">Prix par tonne (FCFA)</label><input id="clo-pu" type="number" inputmode="numeric" min="0" step="1" value="${f.pu||""}"></div>
+    <div class="fld full"><label for="clo-client">Client</label><input id="clo-client" maxlength="120" value="${esc(f.client||m.client||"")}" placeholder="${isSable(m.produit)?"Nom du client ou du chantier":"Nom de l'acheteur ou de l'exportateur"}"></div>
+    <div class="fld"><label for="clo-mode">Tarif</label><select id="clo-mode"><option value="tonne"${(f.mode||defMode)==="tonne"?" selected":""}>Par tonne</option><option value="voyage"${(f.mode||defMode)==="voyage"?" selected":""}>Par voyage</option><option value="forfait"${f.mode==="forfait"?" selected":""}>Forfait (prix global)</option></select></div>
+    <div class="fld"><label for="clo-pu" id="clo-pu-l">Prix par tonne (FCFA)</label><input id="clo-pu" type="number" inputmode="numeric" min="0" step="1" value="${f.pu||(defMode==="voyage"?m.prixVoyage||"":"")}"></div>
     <div class="fld"><label for="clo-tva">TVA</label><select id="clo-tva"><option value="0"${!f.tvaPct?" selected":""}>Sans TVA</option><option value="18"${f.tvaPct===18?" selected":""}>TVA 18 %</option></select></div>
     <h3 style="grid-column:1/-1;margin:10px 0 0">2. Dépenses de la mission (FCFA)</h3>
     <div class="clo-grid">${CLO_CATS.map(([k,l])=>`<div class="clo-row"><label for="clo-${k}">${l}</label><input id="clo-${k}" type="number" inputmode="numeric" min="0" step="1" value="${val(k)}" placeholder="0"></div>`).join("")}
@@ -1435,10 +1474,10 @@ function openCloture(mid){
   $("#dlg-f").innerHTML=`<button type="button" class="btn" data-close>Annuler</button>${m.facture?`<button type="button" class="btn" data-inv="${mid}" data-kind="decompte">Décompte</button><button type="button" class="btn" data-inv="${mid}" data-kind="facture">Facture</button>`:""}<button type="submit" class="btn primary" id="dlg-ok">${m.facture?"Enregistrer":"Enregistrer et créer la facture"}</button>`;
   const calc=()=>{
     const mode=$("#clo-mode").value, pu=+$("#clo-pu").value||0, tva=+$("#clo-tva").value||0;
-    $("#clo-pu-l").textContent=mode==="tonne"?"Prix par tonne (FCFA)":"Prix du transport (FCFA)";
-    const qte=mode==="tonne"?t:1, ht=Math.round(pu*qte), ttc=Math.round(ht*(1+tva/100));
+    $("#clo-pu-l").textContent=mode==="tonne"?"Prix par tonne (FCFA)":mode==="voyage"?"Prix par voyage (FCFA)":"Prix du transport (FCFA)";
+    const qte=mode==="tonne"?t:mode==="voyage"?voy:1, ht=Math.round(pu*qte), ttc=Math.round(ht*(1+tva/100));
     const dep=CLO_CATS.reduce((s,[k])=>s+(+$("#clo-"+k).value||0),0), res=ht-dep;
-    $("#clo-sum").innerHTML=`<span>Montant facturé${tva?" HT":""}${mode==="tonne"?` (${nb(t)} t × ${fcfa(pu)})`:""}</span><b>${fcfa(ht)}</b>${tva?`<span>Total TTC</span><b>${fcfa(ttc)}</b>`:""}<span>Total des dépenses</span><b>${fcfa(dep)}</b><span><b>Résultat de la mission</b></span><b class="${res>=0?"res-pos":"res-neg"}">${fcfa(res)}${ht?` (${Math.round(res/ht*100)} %)`:""}</b>${mode==="tonne"&&!t?`<span style="grid-column:1/-1;color:var(--bad)">Le poids de la mission n'est pas saisi : modifiez la mission ou choisissez « Forfait ».</span>`:""}`;
+    $("#clo-sum").innerHTML=`<span>Montant facturé${tva?" HT":""}${mode==="tonne"?` (${nb(t)} t × ${fcfa(pu)})`:mode==="voyage"?` (${nb(voy)} voyage${voy>1?"s":""} × ${fcfa(pu)})`:""}</span><b>${fcfa(ht)}</b>${tva?`<span>Total TTC</span><b>${fcfa(ttc)}</b>`:""}<span>Total des dépenses</span><b>${fcfa(dep)}</b><span><b>Résultat de la mission</b></span><b class="${res>=0?"res-pos":"res-neg"}">${fcfa(res)}${ht?` (${Math.round(res/ht*100)} %)`:""}</b>${mode==="tonne"&&!t?`<span style="grid-column:1/-1;color:var(--bad)">Le poids de la mission n'est pas saisi : modifiez la mission ou choisissez « Forfait ».</span>`:""}${mode==="voyage"&&!voy?`<span style="grid-column:1/-1;color:var(--bad)">Le nombre de voyages n'est pas saisi : modifiez la mission ou choisissez « Forfait ».</span>`:""}`;
     return {mode,pu,tva,qte,ht,ttc,dep};
   };
   $("#dlg-b").addEventListener("input",calc); $("#dlg-b").addEventListener("change",calc); calc();
@@ -1447,6 +1486,7 @@ function openCloture(mid){
     if(!client){setMsgs(["Indiquez le client à facturer."],[]);throw {silent:true}}
     if(!r.pu){setMsgs(["Indiquez le prix du transport."],[]);throw {silent:true}}
     if(r.mode==="tonne"&&!t){setMsgs(["Poids non saisi : choisissez « Forfait » ou modifiez la mission."],[]);throw {silent:true}}
+    if(r.mode==="voyage"&&!voy){setMsgs(["Nombre de voyages non saisi : choisissez « Forfait » ou modifiez la mission."],[]);throw {silent:true}}
     const W=[]; if(r.dep>r.ht) W.push("Les dépenses dépassent le montant facturé : la mission est à perte.");
     if(!(+$("#clo-carburant").value)) W.push("Aucun carburant saisi pour cette mission.");
     if(!(+$("#clo-chauffeur").value)) W.push("Aucune rémunération du chauffeur saisie.");
@@ -1480,11 +1520,11 @@ function invoiceHTML(mid,kind){
   if(!cost.list.length&&f.couts){const by=f.couts.by||{};cost={by,litres:f.couts.litres||0,total:Object.values(by).reduce((a,b)=>a+b,0),list:[]}}
   const hd=`<div class="hd"><div class="org"><h1>${kind==="facture"?"FACTURE":"DÉCOMPTE DE MISSION"}</h1><b>${ORG.sigle}</b><br>${ORG.nom}<br>Code SNT : ${ORG.snt} — ${ORG.adr}<br>Tél. : ${ORG.tel}</div>
     <div class="org" style="text-align:right"><b>N° ${esc(f.num)}</b><br>Date : ${fdate((f.le||"").slice(0,10))}${kind==="decompte"?"<br><i>Document interne</i>":""}</div></div>`;
-  const desc=`Transport de ${esc(m.produit||"marchandise")}${m.sacs?` — ${nb(m.sacs)} sacs`:""}${t?` — ${nb(t)} t`:""}<br>Trajet : ${esc(m.origine)} → ${esc(m.destination)}, le ${fdate(m.date)}<br>Camion : ${esc(platesTxt(c))}${m.bordereau?`<br>Bordereau / connaissement : ${esc(m.bordereau)}`:""}`;
+  const desc=`${isSable(m.produit)?"Ramassage et livraison de "+esc(m.produit.toLowerCase())+(m.voyages?` — ${nb(m.voyages)} voyage${m.voyages>1?"s":""}`:"")+(m3Of(m)?` — ${nb(m3Of(m))} m³`:""):`Transport de ${esc(m.produit||"marchandise")}`}${m.sacs?` — ${nb(m.sacs)} sacs`:""}${t?` — ${nb(t)} t`:""}<br>Trajet : ${esc(m.origine)} → ${esc(m.destination)}, le ${fdate(m.date)}<br>Camion : ${esc(platesTxt(c))}${m.bordereau?`<br>Bordereau / connaissement : ${esc(m.bordereau)}`:""}`;
   if(kind==="facture") return `<div class="inv">${hd}
     <div class="box"><b>Client :</b> ${esc(f.client)}</div>
     <table><thead><tr><th>Désignation</th><th class="r">Quantité</th><th class="r">Prix unitaire</th><th class="r">Montant</th></tr></thead><tbody>
-      <tr><td>${desc}</td><td class="r">${f.mode==="tonne"?nb(f.qte)+" t":"1 forfait"}</td><td class="r">${fcfa(f.pu)}</td><td class="r">${fcfa(f.ht)}</td></tr>
+      <tr><td>${desc}</td><td class="r">${f.mode==="tonne"?nb(f.qte)+" t":f.mode==="voyage"?nb(f.qte)+" voyage"+(f.qte>1?"s":""):"1 forfait"}</td><td class="r">${fcfa(f.pu)}</td><td class="r">${fcfa(f.ht)}</td></tr>
       ${f.tvaPct?`<tr class="tot"><td colspan="3" class="r">Total HT</td><td class="r">${fcfa(f.ht)}</td></tr><tr class="tot"><td colspan="3" class="r">TVA ${f.tvaPct} %</td><td class="r">${fcfa(f.tva)}</td></tr>`:""}
       <tr class="tot big"><td colspan="3" class="r">${f.tvaPct?"TOTAL TTC":"TOTAL À PAYER"}</td><td class="r">${fcfa(f.ttc)}</td></tr></tbody></table>
     <p>Arrêtée la présente facture à la somme de : <b>${enLettres(f.ttc)} francs CFA</b>.</p>
@@ -1495,7 +1535,7 @@ function invoiceHTML(mid,kind){
   return `<div class="inv">${hd}
     <div class="box">${desc}<br>Client : <b>${esc(f.client)}</b> — Chauffeur : ${esc(c.chauffeur||(c.pos&&c.pos.par)||"—")}</div>
     <table><thead><tr><th>Recettes</th><th class="r">Montant</th></tr></thead><tbody>
-      <tr><td>Transport facturé${f.tvaPct?" (HT)":""} — facture ${esc(f.num)}${f.mode==="tonne"?` : ${nb(f.qte)} t × ${fcfa(f.pu)}`:""}</td><td class="r">${fcfa(f.ht)}</td></tr></tbody></table>
+      <tr><td>Transport facturé${f.tvaPct?" (HT)":""} — facture ${esc(f.num)}${f.mode==="tonne"?` : ${nb(f.qte)} t × ${fcfa(f.pu)}`:f.mode==="voyage"?` : ${nb(f.qte)} voyage${f.qte>1?"s":""} × ${fcfa(f.pu)}`:""}</td><td class="r">${fcfa(f.ht)}</td></tr></tbody></table>
     <table><thead><tr><th>Dépenses de la mission</th><th class="r">Montant</th><th class="r">Part</th></tr></thead><tbody>
       ${rows.length?rows.map(([k,v])=>`<tr><td>${esc(k)}${k==="Carburant"&&cost.litres?` (${nb(cost.litres)} L)`:""}</td><td class="r">${fcfa(v)}</td><td class="r">${cost.total?Math.round(v/cost.total*100):0} %</td></tr>`).join(""):`<tr><td colspan="3">Aucune dépense saisie</td></tr>`}
       <tr class="tot"><td>Total des dépenses</td><td class="r">${fcfa(cost.total)}</td><td></td></tr></tbody></table>
@@ -1615,7 +1655,7 @@ function renderCarte(){
     withPos.forEach(c=>{
       const f=fresh(c.pos.le), ll=[c.pos.lat,c.pos.lng];
       const icon=L.divIcon({className:"",html:`<span class="mk ${f}">${esc(c.immat)}</span>`,iconSize:[0,0]});
-      const pop=`<b>${esc(platesTxt(c))}</b><br>${esc(TYPES[c.type]?TYPES[c.type].l:"")} · ${FRESH_L[f]}<br>${esc(ETAPE_L[c.pos.etape]||"Position")} ${ago(c.pos.le)}${c.pos.lieu?" · "+esc(c.pos.lieu):""}${c.pos.vit!=null?" · "+c.pos.vit+" km/h":""}<br>Chauffeur : ${esc(c.pos.par||c.chauffeur||"?")}<br><a href="${gmapsUrl(c.pos)}" target="_blank" rel="noopener">Voir sur Google Maps</a>`;
+      const pop=`<b>${esc(platesTxt(c))}</b><br>${esc(TYPES[ctype(c)]?TYPES[ctype(c)].l:"")} · ${FRESH_L[f]}<br>${esc(ETAPE_L[c.pos.etape]||"Position")} ${ago(c.pos.le)}${c.pos.lieu?" · "+esc(c.pos.lieu):""}${c.pos.vit!=null?" · "+c.pos.vit+" km/h":""}<br>Chauffeur : ${esc(c.pos.par||c.chauffeur||"?")}<br><a href="${gmapsUrl(c.pos)}" target="_blank" rel="noopener">Voir sur Google Maps</a>`;
       if(gMarkers[c.id]){gMarkers[c.id].setLatLng(ll).setIcon(icon).setPopupContent(pop)}
       else gMarkers[c.id]=L.marker(ll,{icon}).addTo(gmap).bindPopup(pop);
     });
