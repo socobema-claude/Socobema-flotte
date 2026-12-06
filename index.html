@@ -317,6 +317,8 @@ const m3Of=m=>(+m.voyages||0)*(+m.m3Voyage||0);
 const montantSable=m=>(+m.voyages||0)*(+m.prixVoyage||0);
 /* Recette d'une mission : la facture si elle existe ; sinon, pour la benne, voyages × prix du voyage. */
 const recetteOf=m=>m.facture?(+m.facture.ht||0):(isSable(m.produit)&&m.statut==="livree"?montantSable(m):0);
+const isCredit=m=>isSable(m.produit)&&m.paiement==="credit"&&m.statut!=="annulee";
+const resteDu=m=>isCredit(m)?Math.max(0,recetteOf(m)-(+m.avance||0)):0;
 const segOk=(c,seg)=>!seg||seg==="tous"||(seg==="benne"?ctype(c)==="benne":ctype(c)!=="benne");
 const CST={disponible:{l:"Disponible",c:"p-ok"},mission:{l:"En mission",c:"p-info"},maintenance:{l:"En maintenance",c:"p-warn"},panne:{l:"En panne",c:"p-bad"}};
 const MANUAL=["disponible","maintenance","panne"];
@@ -592,7 +594,7 @@ function renderLock(){
   if(sig===lockSig) return; lockSig=sig;
   const box=$("#v-lock");
   if(mode==="nocfg"){box.innerHTML=`<div class="lock">${lkHead}<p>La plateforme n'est pas encore reliée à Firebase. Collez la configuration Firebase dans le fichier <b>index.html</b> (étape 5 du guide).</p></div>`;return}
-  if(mode==="loading"){box.innerHTML=`<div class="lock">${lkHead}<p>${slowLoad?"Le chargement prend plus de temps que prévu. Vérifiez la connexion internet, puis réessayez."+(lastErr?" (détail : "+esc(lastErr.code||lastErr.message||"inconnu")+")":""):"Chargement… La première ouverture demande une connexion internet. (version 16)"}</p>${slowLoad?`<button class="lk-btn" type="button" data-reload>Réessayer</button>`:""}</div>`;return}
+  if(mode==="loading"){box.innerHTML=`<div class="lock">${lkHead}<p>${slowLoad?"Le chargement prend plus de temps que prévu. Vérifiez la connexion internet, puis réessayez."+(lastErr?" (détail : "+esc(lastErr.code||lastErr.message||"inconnu")+")":""):"Chargement… La première ouverture demande une connexion internet. (version 17)"}</p>${slowLoad?`<button class="lk-btn" type="button" data-reload>Réessayer</button>`:""}</div>`;return}
   if(mode==="setup"){box.innerHTML=`<form class="lock" id="setup-form" novalidate>${lkHead}
     <p><b>Première installation.</b> Créez l'accès du propriétaire. Cet écran n'apparaît qu'une seule fois.</p>
     <div class="lk-f"><label for="su-mail">Votre adresse Gmail</label><input class="lk-in" id="su-mail" type="email" autocomplete="email" placeholder="exemple@gmail.com"><span class="hint" style="font-size:.8rem;color:var(--muted)">Elle sert seulement si vous oubliez votre code.</span></div>
@@ -686,7 +688,10 @@ function renderTableau(){
   const fraisMois=livMois.reduce((s,m)=>s+(+m.fraisRoute||0),0);
   const sabMois=livMois.filter(m=>isSable(m.produit)), sabVoy=sabMois.reduce((s,m)=>s+(+m.voyages||0),0), sabM3=sabMois.reduce((s,m)=>s+m3Of(m),0), sabVente=sabMois.filter(m=>!isLoc(m)).reduce((s,m)=>s+montantSable(m),0), sabLoc=sabMois.filter(isLoc).reduce((s,m)=>s+montantSable(m),0), locVoy=sabMois.filter(isLoc).reduce((s,m)=>s+(+m.voyages||0),0);
   const hasBenne=C.some(c=>ctype(c)==="benne")||sabMois.length>0;
+  const credTot=M.filter(isCredit).reduce((s,m)=>s+resteDu(m),0);
+  const parCli={}; M.filter(isCredit).forEach(m=>{const k=(m.client||"Client inconnu").trim(); const x=parCli[k]||(parCli[k]={d:0,v:0,old:m.date}); x.d+=resteDu(m); x.v+=(+m.voyages||0); if(m.date<x.old) x.old=m.date});
   const alerts=[];
+  Object.entries(parCli).forEach(([k,x])=>{if(x.d>0){const j=-daysTo(x.old); alerts.push({o:j>=30?-400:200,h:`<span class="pill ${j>=30?"p-bad":"p-warn"} nodot">Crédit</span><div><b>${esc(k)}</b> doit <b>${fcfa(x.d)}</b> (${nb(x.v)} voyage${x.v>1?"s":""} benne, depuis le ${fdate(x.old)}). <a href="#" data-credits>Voir</a></div>`})}});
   C.forEach(c=>{
     const manq=docsFor(c).filter(([k])=>!c[k]).map(x=>x[1]);
     if(manq.length) alerts.push({o:50,h:`<span class="pill p-mut nodot">À saisir</span><div><span class="plate">${esc(c.immat)}</span> ${manq.length} document${manq.length>1?"s":""} sans date : ${esc(manq.join(", "))}</div>`});
@@ -716,7 +721,7 @@ function renderTableau(){
       <div class="kpi"><div class="l">En mission</div><div class="v num">${cnt("mission")}</div><div class="s">${cnt("maintenance")} en maintenance · ${cnt("panne")} en panne</div></div>
       <div class="kpi"><div class="l">Ramassé ce mois</div><div class="v num">${nb(tonType("ramassage"))} t</div><div class="s">livré au magasin</div></div>
       <div class="kpi"><div class="l">Transporté ce mois</div><div class="v num">${nb(tonType("transport"))} t</div><div class="s">vers ports et acheteurs</div></div>
-      ${hasBenne?`<div class="kpi"><div class="l">Sable ce mois</div><div class="v num">${nb(sabVoy)} <small style="font-size:1rem;color:var(--muted)">voyage${sabVoy>1?"s":""}</small></div><div class="s">${sabM3?nb(sabM3)+" m³ · ":""}${sabVente?"vendu "+fcfa(sabVente):""}${sabVente&&sabLoc?" · ":""}${sabLoc?"location "+fcfa(sabLoc)+" ("+nb(locVoy)+" voy.)":""}${!sabVente&&!sabLoc?"camions benne":""} · <a href="#" data-rapbenne>résultats benne</a></div></div>`:""}
+      ${hasBenne?`<div class="kpi"><div class="l">Sable ce mois</div><div class="v num">${nb(sabVoy)} <small style="font-size:1rem;color:var(--muted)">voyage${sabVoy>1?"s":""}</small></div><div class="s">${sabM3?nb(sabM3)+" m³ · ":""}${sabVente?"vendu "+fcfa(sabVente):""}${sabVente&&sabLoc?" · ":""}${sabLoc?"location "+fcfa(sabLoc)+" ("+nb(locVoy)+" voy.)":""}${!sabVente&&!sabLoc?"camions benne":""}${credTot?` · <b style="color:var(--warn)">crédit ${fcfa(credTot)}</b>`:""} · <a href="#" data-rapbenne>résultats benne</a></div></div>`:""}
       <div class="kpi"><div class="l">Dépenses du mois</div><div class="v num" style="font-size:1.5rem">${fcfa(depMois+fraisMois)}</div><div class="s">dont frais de route ${fcfa(fraisMois)}</div></div>
       <div class="kpi"><div class="l">Résultat du mois</div><div class="v num ${recMois-depMois-fraisMois>=0?"res-pos":"res-neg"}" style="font-size:1.5rem">${fcfa(recMois-depMois-fraisMois)}</div><div class="s">facturé ${fcfa(recMois)} − dépenses · <a href="#" data-goto="rapports">rapport</a></div></div>
     </div>
@@ -762,11 +767,12 @@ function camCard(c){
 
 function renderMissions(){
   const f=filters.mSt, all=alive("missions");
-  const list=all.filter(m=>f==="toutes"||(f==="actives"?(m.statut==="planifiee"||m.statut==="en_cours"):m.statut===f)).sort(byDateDesc);
+  const nCred=all.filter(isCredit).length;
+  const list=all.filter(m=>f==="toutes"||(f==="credit"?isCredit(m):false)||(f==="actives"?(m.statut==="planifiee"||m.statut==="en_cours"):m.statut===f)).sort(byDateDesc);
   const chip=(k,l)=>`<button class="chip" aria-pressed="${f===k}" data-f="mSt" data-val="${k}">${l}</button>`;
   $("#v-missions").innerHTML=loadingOr(`
     <div class="bar"><h2>Missions</h2><button class="btn primary w" data-a="newMission">+ Nouvelle mission</button></div>
-    <div class="chips" style="margin-bottom:14px">${chip("actives","En cours / prévues")}${chip("livree","Livrées")}${chip("annulee","Annulées")}${chip("toutes","Toutes ("+all.length+")")}</div>
+    <div class="chips" style="margin-bottom:14px">${chip("actives","En cours / prévues")}${chip("livree","Livrées")}${chip("annulee","Annulées")}${chip("toutes","Toutes ("+all.length+")")}${nCred||f==="credit"?chip("credit","À crédit ("+nCred+")"):""}</div>
     ${alive("camions").length===0?`<div class="empty">Ajoutez d'abord un camion pour pouvoir créer une mission.<br><button class="btn primary w" data-a="newCamion">Ajouter un camion</button></div>`:
       list.length?`<div class="list cols">${list.map(missionCard).join("")}</div>`:`<div class="empty">Aucune mission ici.<br><button class="btn primary w" data-a="newMission">Créer une mission</button></div>`}`);
 }
@@ -777,10 +783,10 @@ function missionCard(m){
   return `<div class="card">
     <div class="row between"><div class="row">${plateOf(m.camionId)}${pill(TYPES,ctype(c))}</div>${pill(MST,m.statut)}</div>
     <div class="route">${esc(m.origine||"?")}<span>→</span>${esc(m.destination||"?")}</div>
-    <div class="meta"><span>${fdate(m.date)}</span><span><b>${esc(m.produit||"")}</b></span>${isSable(m.produit)&&m.voyages?`<span><b class="num">${nb(m.voyages)}</b> voyage${m.voyages>1?"s":""}</span>${m3Of(m)?`<span><b class="num">${nb(m3Of(m))}</b> m³</span>`:""}${isLoc(m)&&!montantSable(m)?`<span class="pill p-ben nodot">Location</span>`:""}${montantSable(m)?`<span>${isLoc(m)?"Location":"Vente"} <b>${fcfa(montantSable(m))}</b></span>`:""}`:""}${isSable(m.produit)&&m.client?`<span>Client <b>${esc(m.client)}</b></span>`:""}${m.sacs?`<span><b class="num">${nb(m.sacs)}</b> sacs</span>`:""}${m.poidsKg?`<span><b class="num">${nb(m.poidsKg/1000)}</b> t</span>${over?' <span class="pill p-warn nodot">Surcharge</span>':""}`:""}${m.fraisRoute?`<span>Frais <b>${fcfa(m.fraisRoute)}</b></span>`:""}${m.bordereau?`<span>Bordereau <b>${esc(m.bordereau)}</b></span>`:""}</div>
+    <div class="meta"><span>${fdate(m.date)}</span><span><b>${esc(m.produit||"")}</b></span>${isSable(m.produit)&&m.voyages?`<span><b class="num">${nb(m.voyages)}</b> voyage${m.voyages>1?"s":""}</span>${m3Of(m)?`<span><b class="num">${nb(m3Of(m))}</b> m³</span>`:""}${isLoc(m)&&!montantSable(m)?`<span class="pill p-ben nodot">Location</span>`:""}${montantSable(m)?`<span>${isLoc(m)?"Location":"Vente"} <b>${fcfa(montantSable(m))}</b></span>`:""}`:""}${isSable(m.produit)&&m.client?`<span>Client <b>${esc(m.client)}</b></span>`:""}${isSable(m.produit)&&m.paiement==="paye"?`<span class="pill p-ok nodot">Payé${m.payeLe?" le "+fdate(m.payeLe):""}</span>`:""}${isCredit(m)?`<span class="pill p-warn nodot">Crédit · reste ${fcfa(resteDu(m))}</span>${m.avance?`<span>Avance <b>${fcfa(m.avance)}</b></span>`:""}`:""}${m.sacs?`<span><b class="num">${nb(m.sacs)}</b> sacs</span>`:""}${m.poidsKg?`<span><b class="num">${nb(m.poidsKg/1000)}</b> t</span>${over?' <span class="pill p-warn nodot">Surcharge</span>':""}`:""}${m.fraisRoute?`<span>Frais <b>${fcfa(m.fraisRoute)}</b></span>`:""}${m.bordereau?`<span>Bordereau <b>${esc(m.bordereau)}</b></span>`:""}</div>
     ${m.notes?`<div class="meta">${esc(m.notes)}</div>`:""}
     ${m.facture?`<div class="meta"><span class="pill p-info nodot">Facture ${esc(m.facture.num)}</span><span>Facturé <b>${fcfa(m.facture.ttc)}</b></span><span>Dépenses <b>${fcfa(missionCosts(m.id).total)}</b></span><span>Résultat <b class="${m.facture.ht-missionCosts(m.id).total>=0?"res-pos":"res-neg"}">${fcfa(m.facture.ht-missionCosts(m.id).total)}</b></span></div>`:""}
-    <div class="row w" style="justify-content:flex-end">${next}${m.statut==="livree"?`<button class="btn sm${m.facture?"":" primary"}" type="button" data-clo="${m.id}">${m.facture?"Facture & coûts":"Clôturer : facture & coûts"}</button>`:""}<button class="btn sm" data-a="edit" data-c="missions" data-id="${m.id}">Modifier</button><button class="btn sm ghost" data-a="del" data-c="missions" data-id="${m.id}">Supprimer</button></div>
+    <div class="row w" style="justify-content:flex-end">${isCredit(m)&&canWrite?`<button class="btn sm primary" data-a="payM" data-id="${m.id}">Marquer payé</button>`:""}${next}${m.statut==="livree"?`<button class="btn sm${m.facture?"":" primary"}" type="button" data-clo="${m.id}">${m.facture?"Facture & coûts":"Clôturer : facture & coûts"}</button>`:""}<button class="btn sm" data-a="edit" data-c="missions" data-id="${m.id}">Modifier</button><button class="btn sm ghost" data-a="del" data-c="missions" data-id="${m.id}">Supprimer</button></div>
     ${trace(m)}
   </div>`;
 }
@@ -1087,6 +1093,8 @@ const FORMS={
     {k:"voyages",l:"Nombre de voyages",type:"number",step:"1",sab:1,def:1},
     {k:"m3Voyage",l:"Volume par voyage (m³)",type:"number",step:"0.5",sab:1,def:(camById(cur.camionId)||{}).m3Benne||""},
     {k:"prixVoyage",l:"Prix d'un voyage (FCFA)",type:"number",step:"1",sab:1,hint:"Vente : sable livré ; location : prix du camion par voyage"},
+    {k:"paiement",l:"Paiement",type:"select",sab:1,def:"paye",opts:[["paye","Payé"],["credit","À crédit (le client doit)"]]},
+    {k:"avance",l:"Avance déjà versée (FCFA)",type:"number",step:"1",sab:1,cred:1,hint:"Laissez vide si le client n'a rien versé"},
     {k:"fraisRoute",l:"Frais de route (FCFA)",type:"number",step:"1"},
     {k:"bordereau",l:"N° bordereau / connaissement",full:1,nsab:1},
     {k:"notes",l:"Remarques",type:"textarea",full:1}]},
@@ -1101,7 +1109,7 @@ const FORMS={
     {k:"nom",l:"Nom du gestionnaire",req:1,full:1,ph:"Prénom et nom"},
     {k:"tel",l:"Téléphone",type:"tel",ph:"07 00 00 00 00",full:1}]}
 };
-const NUMS=["capaciteT","km","sacs","poidsKg","fraisRoute","montant","litres","voyages","m3Voyage","prixVoyage","m3Benne"];
+const NUMS=["capaciteT","km","sacs","poidsKg","fraisRoute","montant","litres","voyages","m3Voyage","prixVoyage","m3Benne","avance"];
 const LABEL={};for(const c in FORMS) FORMS[c].fields({}).forEach(f=>LABEL[f.k]=f.l);
 
 function validate(coll,o,id,ctx){
@@ -1152,6 +1160,9 @@ function validate(coll,o,id,ctx){
       if(o.m3Voyage>40) warn(`Volume par voyage élevé : ${nb(o.m3Voyage)} m³.`);
       if(c&&c.m3Benne&&o.m3Voyage>c.m3Benne) warn(`Surcharge : ${nb(o.m3Voyage)} m³ pour une benne de ${nb(c.m3Benne)} m³.`);
       if(c&&ctype(c)!=="benne") warn(`Le camion ${c.immat} n'est pas enregistré comme camion benne.`);
+      if(o.paiement==="credit"&&!o.client) err("client","Indiquez le client qui doit payer (voyage à crédit).");
+      if(o.paiement==="credit"&&!o.prixVoyage) warn("Voyage à crédit sans prix : le montant dû ne sera pas connu.");
+      if(o.avance&&o.voyages&&o.prixVoyage&&o.avance>=o.voyages*o.prixVoyage) warn("L'avance couvre tout le montant : marquez plutôt le voyage « Payé ».");
     } else {
       if(o.statut==="livree"&&!o.poidsKg&&!o.sacs) warn("Mission livrée sans poids ni nombre de sacs : le tonnage du mois sera faux.");
       if(c&&ctype(c)==="benne") warn(`Le camion ${c.immat} est une benne : le produit choisi est « ${o.produit} ». Est-ce voulu ?`);
@@ -1195,10 +1206,11 @@ function toggleSable(fromCam){
   if(o) o.placeholder=s?"Carrière, bord de rivière…":"Village, section ou magasin";
   if(d) d.placeholder=s?"Chantier ou client":"Magasin, port…";
   const a=$("#f-missions-activite"), lp=document.querySelector('label[for="f-missions-prixVoyage"]');
+  const pa=$("#f-missions-paiement"), av=$("#f-missions-avance"); if(av) av.closest(".fld").hidden=!s||!pa||pa.value!=="credit";
   if(a&&lp) lp.textContent=a.value==="location"?"Prix de location par voyage (FCFA)":"Prix de vente d'un voyage (FCFA)";
 }
 function toggleBenne(){const t=$("#f-camions-type"),r=$("#f-camions-m3Benne"); if(t&&r) r.closest(".fld").hidden=t.value!=="benne"}
-document.addEventListener("change",e=>{if(e.target.id==="f-camions-type"){toggleRemorque();toggleBenne()} if(e.target.id==="f-missions-produit"||e.target.id==="f-missions-activite") toggleSable(); if(e.target.id==="f-missions-camionId") toggleSable(true)});
+document.addEventListener("change",e=>{if(e.target.id==="f-camions-type"){toggleRemorque();toggleBenne()} if(e.target.id==="f-missions-produit"||e.target.id==="f-missions-activite"||e.target.id==="f-missions-paiement") toggleSable(); if(e.target.id==="f-missions-camionId") toggleSable(true)});
 function openForm(coll,id){
   const cur=id?(state[coll].find(x=>x.id===id)||{}):{};
   const L=COLL_L[coll];
@@ -1223,7 +1235,8 @@ function readForm(coll){
   if(o.immat) o.immat=normPlate(o.immat);
   if(coll==="camions"){ if(o.type!=="transport"){o.immatRemorque="";o.assuranceRemExp="";o.visiteRemExp=""} if(o.immatRemorque) o.immatRemorque=normPlate(o.immatRemorque);
     if(o.type==="benne"){o.type="ramassage";o.benne=true} else {o.benne=false;o.m3Benne=null} }
-  if(coll==="missions"){ if(isSable(o.produit)){o.sacs=null;o.poidsKg=null;o.bordereau=""} else {o.voyages=null;o.m3Voyage=null;o.prixVoyage=null;o.activite=""} }
+  if(coll==="missions"){ if(isSable(o.produit)){o.sacs=null;o.poidsKg=null;o.bordereau=""} else {o.voyages=null;o.m3Voyage=null;o.prixVoyage=null;o.activite="";o.paiement="";o.avance=null}
+    if(isSable(o.produit)&&o.paiement!=="credit") o.avance=null; }
   return o;
 }
 function openConfirm(title,msg,label,fn,danger=true){
@@ -1288,7 +1301,7 @@ function csv(rows,cols){
 const immat=id=>(camById(id)||{}).immat||"";
 const EXPORTS={
   camions:()=>csv(alive("camions"),[["immat","Immatriculation tête"],["immatRemorque","Immatriculation remorque"],[r=>TYPES[ctype(r)]?TYPES[ctype(r)].l:"","Type"],["marque","Marque"],["capaciteT","Capacité (t)"],["chauffeur","Chauffeur"],["telChauffeur","Téléphone"],[r=>CST[effStatut(r)].l,"Statut"],["km","Compteur (km)"],["assuranceExp","Fin assurance"],["visiteExp","Fin visite technique"],["vignetteExp","Fin vignette"],["stationnementExp","Fin carte de stationnement"],["transportExp","Fin carte de transport"],["patenteExp","Fin patente de transport"],["assuranceRemExp","Fin assurance remorque"],["visiteRemExp","Fin visite remorque"],["notes","Remarques"]]),
-  missions:()=>csv(alive("missions").sort(byDateDesc),[["date","Date"],[r=>immat(r.camionId),"Camion"],[r=>(MST[r.statut]||{}).l,"Statut"],["origine","Départ"],["destination","Arrivée"],["produit","Produit"],["sacs","Sacs"],["poidsKg","Poids (kg)"],[r=>isSable(r.produit)?(ACT_L[r.activite]||"Vente"):"","Opération (benne)"],["voyages","Voyages (benne)"],[r=>m3Of(r)||"","Volume (m³)"],["prixVoyage","Prix par voyage (FCFA)"],["client","Client / chantier"],["fraisRoute","Frais de route (FCFA)"],["bordereau","Bordereau"],["notes","Remarques"]]),
+  missions:()=>csv(alive("missions").sort(byDateDesc),[["date","Date"],[r=>immat(r.camionId),"Camion"],[r=>(MST[r.statut]||{}).l,"Statut"],["origine","Départ"],["destination","Arrivée"],["produit","Produit"],["sacs","Sacs"],["poidsKg","Poids (kg)"],[r=>isSable(r.produit)?(ACT_L[r.activite]||"Vente"):"","Opération (benne)"],["voyages","Voyages (benne)"],[r=>m3Of(r)||"","Volume (m³)"],["prixVoyage","Prix par voyage (FCFA)"],["client","Client / chantier"],[r=>!isSable(r.produit)?"":r.paiement==="credit"?"À crédit":r.paiement==="paye"?"Payé":"","Paiement"],["avance","Avance (FCFA)"],[r=>resteDu(r)||"","Reste dû (FCFA)"],["payeLe","Payé le"],["fraisRoute","Frais de route (FCFA)"],["bordereau","Bordereau"],["notes","Remarques"]]),
   depenses:()=>csv(alive("depenses").sort(byDateDesc),[["date","Date"],[r=>immat(r.camionId),"Camion"],["categorie","Catégorie"],["montant","Montant (FCFA)"],["litres","Litres"],["note","Détail"]])
 };
 async function exportColl(coll){
@@ -1404,10 +1417,15 @@ document.addEventListener("click",e=>{
     if(ex.length){openConfirm("Documents expirés",`<span class="plate">${esc(c.immat)}</span> a des documents expirés : <b>${esc(ex.join(", "))}</b>. Le camion risque une amende ou une immobilisation au contrôle.`,"Démarrer quand même",()=>store.update("missions",id,{statut:"en_cours"}).then(()=>toast("Mission démarrée")));return}
     b.disabled=true; act(store.update("missions",id,{statut:"en_cours"}),"Mission démarrée").finally(()=>b.disabled=false);
   }
+  else if(a==="payM"){
+    const m=state.missions.find(x=>x.id===id); if(!m) return;
+    openConfirm("Voyage payé",`${esc(m.client||"Le client")} a payé <b>${fcfa(resteDu(m))}</b> pour ${nb(m.voyages||0)} voyage${(m.voyages||0)>1?"s":""} du ${fdate(m.date)} ?`,"Oui, marquer payé",()=>store.update("missions",id,{paiement:"paye",payeLe:today()}).then(()=>toast("Voyage marqué payé")),false);
+  }
   else if(a==="doneM"){
     const m=state.missions.find(x=>x.id===id);
     const go=()=>store.update("missions",id,{statut:"livree"}).then(()=>{toast("Mission livrée");setTimeout(()=>openCloture(id),400)});
-    if(m&&!m.poidsKg&&!m.sacs) openConfirm("Marquer livrée","Aucun poids ni nombre de sacs n'est saisi : le tonnage du mois sera faux. Vous pouvez d'abord modifier la mission.","Marquer livrée quand même",go,false);
+    if(m&&isSable(m.produit)&&!m.voyages) openConfirm("Marquer livrée","Aucun nombre de voyages n'est saisi : le total du mois sera faux. Vous pouvez d'abord modifier la mission.","Marquer livrée quand même",go,false);
+    else if(m&&!isSable(m.produit)&&!m.poidsKg&&!m.sacs) openConfirm("Marquer livrée","Aucun poids ni nombre de sacs n'est saisi : le tonnage du mois sera faux. Vous pouvez d'abord modifier la mission.","Marquer livrée quand même",go,false);
     else{b.disabled=true;act(go()).finally(()=>b.disabled=false)}
   }
 });
@@ -1481,6 +1499,8 @@ function openCloture(mid){
     <div class="clo-sum" id="clo-sum"></div>`;
   $("#dlg-f").innerHTML=`<button type="button" class="btn" data-close>Annuler</button>${m.facture?`<button type="button" class="btn" data-inv="${mid}" data-kind="decompte">Décompte</button><button type="button" class="btn" data-inv="${mid}" data-kind="facture">Facture</button>`:""}<button type="submit" class="btn primary" id="dlg-ok">${m.facture?"Enregistrer":"Enregistrer et créer la facture"}</button>`;
   const calc=()=>{
+    if(!$("#clo-mode")) return {};
+    if(!$("#clo-mode")) return {};
     const mode=$("#clo-mode").value, pu=+$("#clo-pu").value||0, tva=+$("#clo-tva").value||0;
     $("#clo-pu-l").textContent=mode==="tonne"?"Prix par tonne (FCFA)":mode==="voyage"?"Prix par voyage (FCFA)":"Prix du transport (FCFA)";
     const qte=mode==="tonne"?t:mode==="voyage"?voy:1, ht=Math.round(pu*qte), ttc=Math.round(ht*(1+tva/100));
@@ -1606,15 +1626,17 @@ function renderRapports(){
   const mois=filters.mois||today().slice(0,7), seg=filters.rapSeg||"tous", B=seg==="benne";
   const R=rapportData(mois,seg), T=R.tot;
   const hasB=alive("camions").some(c=>ctype(c)==="benne");
+  const credL=alive("missions").filter(isCredit).filter(m=>resteDu(m)>0).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  const credMois=alive("missions").filter(m=>isCredit(m)&&(m.date||"").slice(0,7)===mois).reduce((s,m)=>s+resteDu(m),0), credAll=credL.reduce((s,m)=>s+resteDu(m),0);
   const segChip=(k,l)=>`<button class="chip" aria-pressed="${seg===k}" data-rapseg="${k}">${l}</button>`;
-  const sig=seg+"|"+mois+"|"+JSON.stringify(T)+R.rows.length+state.depenses.length+state.missions.length; if(sig===rapSig&&$("#v-rapports").innerHTML) return; rapSig=sig;
+  const sig=seg+"|"+credAll+"|"+credL.length+"|"+mois+"|"+JSON.stringify(T)+R.rows.length+state.depenses.length+state.missions.length; if(sig===rapSig&&$("#v-rapports").innerHTML) return; rapSig=sig;
   const nomMois=new Date(mois+"-01T00:00:00").toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
   const maxCat=R.cats.length?R.cats[0][1]:1;
   $("#v-rapports").innerHTML=loadingOr(`
     <div class="bar"><h2>${B?"Résultats benne":"Rapport"} — ${esc(nomMois)}</h2><div class="row"><input type="month" id="rap-mois" class="status" value="${mois}" aria-label="Mois du rapport" style="min-height:40px"><button class="btn" type="button" data-rap-csv>Exporter (Excel)</button></div></div>
     ${hasB||seg!=="tous"?`<div class="chips" style="margin-bottom:14px">${segChip("tous","Toute la flotte")}${segChip("agri","Ramassage et transport")}${segChip("benne","Benne (sable) à part")}</div>`:""}
     ${B?`<div class="kpis">
-      <div class="kpi"><div class="l">Recettes benne</div><div class="v num" style="font-size:1.5rem">${fcfa(T.recettes)}</div><div class="s">vente ${fcfa(T.vente)} · location ${fcfa(T.location)}</div></div>
+      <div class="kpi"><div class="l">Recettes benne</div><div class="v num" style="font-size:1.5rem">${fcfa(T.recettes)}</div><div class="s">vente ${fcfa(T.vente)} · location ${fcfa(T.location)}<br>encaissé ${fcfa(T.recettes-credMois)} · <b style="color:var(--warn)">crédit ${fcfa(credMois)}</b></div></div>
       <div class="kpi"><div class="l">Voyages</div><div class="v num">${nb(T.voyages)}</div><div class="s">${T.m3?nb(T.m3)+" m³ · ":""}${T.missions} mission${T.missions>1?"s":""} livrée${T.missions>1?"s":""}</div></div>
       <div class="kpi"><div class="l">Dépenses benne</div><div class="v num" style="font-size:1.5rem">${fcfa(T.dep)}</div><div class="s">carburant ${fcfa(T.carb)} · chauffeurs ${fcfa(T.sal)}</div></div>
       <div class="kpi"><div class="l">Résultat benne</div><div class="v num ${T.res>=0?"res-pos":"res-neg"}" style="font-size:1.5rem">${fcfa(T.res)}</div><div class="s">${T.recettes?Math.round(T.res/T.recettes*100)+" % des recettes":"aucune recette"} · coût/voyage ${T.voyages?fcfa(T.dep/T.voyages):"—"}</div></div>
@@ -1634,6 +1656,11 @@ function renderRapports(){
       <tr><td><b>Total</b></td><td class="r num"><b>${T.missions}</b></td><td class="r num"><b>${nb(T.tonnes)}</b></td><td class="r num"><b>${fcfa(T.recettes)}</b></td><td class="r num"><b>${fcfa(T.dep)}</b></td><td class="r num ${T.res>=0?"res-pos":"res-neg"}"><b>${fcfa(T.res)}</b></td><td class="r num"><b>${T.tonnes?fcfa(T.dep/T.tonnes):"—"}</b></td></tr>
       </tbody></table></div>`:`<p style="margin:0;color:var(--muted)">Aucune mission ni dépense ce mois.</p>`}
     </div>
+    ${B?`<div class="panel" style="margin-bottom:18px"><h3>Voyages à crédit — clients qui doivent (tous les mois)${credAll?" · "+fcfa(credAll):""}</h3>
+      ${credL.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Client</th><th>Camion</th><th>Opération</th><th class="r">Voyages</th><th class="r">Montant</th><th class="r">Avance</th><th class="r">Reste dû</th><th class="w"></th></tr></thead><tbody>
+      ${credL.map(m=>`<tr><td>${fdate(m.date)}${-daysTo(m.date)>=30?` <span class="pill p-bad nodot">${-daysTo(m.date)} j</span>`:""}</td><td><b>${esc(m.client||"?")}</b></td><td>${plateOf(m.camionId)}</td><td>${isLoc(m)?"Location":"Vente"}</td><td class="r num">${nb(m.voyages||0)}</td><td class="r num">${fcfa(recetteOf(m))}</td><td class="r num">${m.avance?fcfa(m.avance):"—"}</td><td class="r num"><b>${fcfa(resteDu(m))}</b></td><td class="w">${canWrite?`<button class="btn sm primary" data-a="payM" data-id="${m.id}">Payé</button>`:""}</td></tr>`).join("")}
+      </tbody></table></div>`:`<p style="margin:0;color:var(--muted)">Aucun voyage à crédit. Tous les clients ont payé.</p>`}
+    </div>`:""}
     <div class="panel"><h3>Où va l'argent — dépenses par poste</h3>
       ${R.cats.length?R.cats.map(([k,v])=>`<div class="cat"><span>${esc(k)}</span><b class="num">${fcfa(v)} · ${T.dep?Math.round(v/T.dep*100):0} %</b><div class="track"><i style="width:${Math.max(3,v/maxCat*100)}%"></i></div></div>`).join(""):`<p style="margin:0;color:var(--muted)">Aucune dépense ce mois.</p>`}
     </div>`);
@@ -1641,6 +1668,7 @@ function renderRapports(){
 document.addEventListener("change",e=>{if(e.target.id==="rap-mois"&&e.target.value){filters.mois=e.target.value;rapSig="";renderRapports()}});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-rapseg]"); if(b){filters.rapSeg=b.dataset.rapseg;rapSig="";renderRapports()}});
 document.addEventListener("click",e=>{
+  if(e.target.closest("[data-credits]")){e.preventDefault();filters.mSt="credit";show("missions");window.scrollTo(0,0);return}
   if(e.target.closest("[data-rapbenne]")){e.preventDefault();filters.rapSeg="benne";rapSig="";show("rapports");window.scrollTo(0,0);return}
   const g=e.target.closest("[data-goto]"); if(g){e.preventDefault();show(g.dataset.goto);window.scrollTo(0,0);return}
   if(e.target.closest("[data-rap-csv]")){const mois=filters.mois||today().slice(0,7), seg=filters.rapSeg||"tous", R=rapportData(mois,seg);
