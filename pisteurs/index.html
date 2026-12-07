@@ -115,6 +115,34 @@ body.pmode .tabs,body.pmode .quick,body.pmode .period,body.pmode main>section[ro
 body.pmode #t-pm{display:flex!important}
 pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:12px;margin:0;font:inherit;font-size:.9rem;overflow-wrap:anywhere}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:700;z-index:30;max-width:calc(100% - 32px)}
+/* État des avances (relevé du montant pris) */
+.ledger{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ledger-h{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:16px 18px;background:var(--soft);border-bottom:1px solid var(--line);border-top:4px solid var(--leaf)}
+.eyebrow{display:block;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.ledger-h h2{font-size:1.12rem;margin-top:3px}
+.ledger-h .who{display:block;color:var(--muted);font-size:.88rem;margin-top:2px}
+.ledger-tot{text-align:right}
+.ledger-tot b{display:block;font-family:var(--display);font-weight:800;font-size:1.75rem;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--cocoa)}
+.ledger-tot small{color:var(--muted);font-size:.82rem}
+.ledger-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-bottom:1px solid var(--line)}
+.ledger-k>div{padding:11px 18px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:-1px}
+.ledger-k span{display:block;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.ledger-k b{font-weight:700;font-variant-numeric:tabular-nums}
+.ledger-k small{display:block;color:var(--muted);font-size:.8rem}
+.ledger .tablewrap{border:0;border-radius:0}
+.ledger table{min-width:0}
+.ledger td.no{color:var(--muted);font-variant-numeric:tabular-nums;width:1%;white-space:nowrap}
+.ledger td.cum{color:var(--muted);font-weight:600}
+.ledger tfoot td{background:var(--soft);font-weight:800;border-bottom:0;border-top:2px solid var(--fg)}
+.ledger tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--soft) 45%,transparent)}
+.ledger .bar{display:block;height:5px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden;min-width:60px}
+.ledger .bar i{display:block;height:100%;background:var(--leaf)}
+.ledger-f{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);color:var(--muted);font-size:.84rem}
+.ledger-e{padding:22px 18px;color:var(--muted);text-align:center}
+.kpi.lnk{cursor:pointer}.kpi.lnk:hover{border-color:var(--leaf)}
+.amt .pris{margin-top:6px;color:var(--cocoa)}
+.mvt-foot td{background:var(--soft);font-weight:700;border-bottom:0}
+@media (max-width:560px){.ledger .hide-s{display:none}.ledger-tot{text-align:left}.ledger-h{align-items:flex-start}}
 @media (prefers-reduced-motion:no-preference){.btn{transition:transform .1s}.btn:active{transform:scale(.97)}}
 </style>
 
@@ -577,7 +605,7 @@ function renderPis(){
   $("#pisList").innerHTML=[...PIS].sort((a,b)=>(a.actif===false)-(b.actif===false)||a.nom.localeCompare(b.nom)).map(p=>{const s=stats(p.id);return`
    <div class="row"><div class="main"><span class="pill ${p.actif===false?"p-idle":"p-ok"}">${p.actif===false?"Inactif":"Actif"}</span> <span class="pill ${p.pin?"p-ok":"p-warn"}">${p.pin?"Code créé le "+dFr(p.pin.le):"Pas de code d'accès"}</span> ${soldePill(s)} ${ecartPill(s)}<h3 style="margin-top:6px;display:flex;gap:10px;align-items:center">${thumbHtml("pis",p.id,48)}<span>${esc(p.nom)}</span></h3>
     <div class="sub">${p.tel?esc(telFmt(p.tel))+" · ":""}${esc(p.zone||"Zone non précisée")}</div>${can("pis")?`<div class="sub" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px"><span>${idLine("pis",p.id,p.piece)}</span>${cniBtn("pis",p.id)}</div>`:""}<div>${(p.produits||[]).map(k=>`<span class="prod">${esc(pName(k))}</span>`).join("")}</div></div>
-    <div class="amt"><b>${KG(s.kgL)}</b><small>livrés sur la période</small><b style="margin-top:6px;color:var(--ko)">${F(s.av)}</b><small>montant pris (total)</small></div>
+    <div class="amt"><b>${KG(s.kgL)}</b><small>livrés sur la période</small><b class="pris">${F(s.av)}</b><small>montant pris (total)</small></div>
     <div class="acts"><button class="btn sm" data-fiche="${p.id}">Fiche et relevé</button><button class="btn ghost sm" data-editpis="${p.id}">Modifier</button><button class="btn ghost sm" type="button" data-idedit="pis|${p.id}">Identité et photos</button><button class="btn ghost sm" data-pispin="${p.id}">${p.pin?"Nouveau code d'accès":"Créer le code d'accès"}</button><button class="btn ghost sm" data-new="achat" data-p="${p.id}">+ Achat</button><button class="btn ghost sm" data-new="livraison" data-p="${p.id}">+ Livraison</button><button class="btn ghost sm" data-new="argent" data-p="${p.id}">+ Argent</button></div></div>`}).join("");
 }
 function tbl(rows,head,emptyMsg,foot){return rows.length?`<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows.join("")}</tbody>${foot||""}</table></div>`:`<div class="empty"><b>Rien sur la période</b>${emptyMsg}</div>`}
@@ -592,12 +620,41 @@ function renderLiv(){const l=LIV.filter(inF).sort((x,y)=>(y.date||"").localeComp
    `<th>Date</th><th>Pisteur</th><th>Produit</th><th>Magasin</th><th class="n">Sacs</th><th class="n">Poids reçu</th><th class="n">Valeur</th><th class="n">Commission</th><th>Qualité</th><th></th>`,"Les livraisons pesées au magasin apparaîtront ici.",
    l.length?`<tfoot><tr><td colspan="4">Total</td><td class="n">${nf(l.reduce((s,x)=>s+(+x.sacs||0),0))}</td><td class="n">${KG(l.reduce((s,x)=>s+(+x.poids||0),0))}</td><td class="n">${F(l.reduce((s,x)=>s+(+x.valeur||0),0))}</td><td class="n">${F(l.reduce((s,x)=>s+(+x.commission||0),0))}</td><td colspan="2"></td></tr></tfoot>`:"")}
 const TYP={avance:"Avance",remb:"Remboursement",com:"Commission payée"};
+/* État des avances : toutes les avances, depuis le début, sans filtre de date */
+const avList=pid=>MVT.filter(x=>x.type==="avance"&&(!pid||x.pisteurId===pid)).sort((x,y)=>(x.date||"").localeCompare(y.date||"")||(x.saisiLe||"").localeCompare(y.saisiLe||""));
+const sumMt=a=>a.reduce((t,x)=>t+(+x.montant||0),0);
+const arrete=()=>new Date().toLocaleDateString("fr-FR",{day:"2-digit",month:"long",year:"numeric"});
+function avLedger(pid,opt={}){const p=pisById(pid),A=avList(pid),tot=sumMt(A),n=A.length;let c=0;
+  const rows=A.map((x,i)=>{c+=+x.montant||0;return{x,i:i+1,c}}).reverse();
+  const modes=Object.entries(A.reduce((o,x)=>{const k=x.mode||"Autre";o[k]=(o[k]||0)+(+x.montant||0);return o},{})).sort((a,b)=>b[1]-a[1]);
+  const last=A[n-1],first=A[0];
+  return `<section class="ledger"${opt.id?` id="${opt.id}"`:""}>
+   <div class="ledger-h"><div><span class="eyebrow">État des avances · depuis le début</span><h2>Totalité du montant pris</h2>${opt.who?`<span class="who">${esc(p?p.nom:"")}${p&&p.zone?" · "+esc(p.zone):""}</span>`:""}</div>
+    <div class="ledger-tot"><b>${F(tot)}</b><small>${nf(n)} avance${n>1?"s":""} reçue${n>1?"s":""}</small></div></div>
+   ${n?`<div class="ledger-k"><div><span>Première avance</span><b>${dFr(first.date)}</b><small>${F(first.montant)}</small></div>
+    <div><span>Dernière avance</span><b>${dFr(last.date)}</b><small>${F(last.montant)}</small></div>
+    <div><span>Avance moyenne</span><b>${F(Math.round(tot/n))}</b></div>
+    <div><span>Répartition par mode</span>${modes.map(([k,v])=>`<small><b style="color:var(--fg)">${esc(k)}</b> · ${F(v)}</small>`).join("")}</div></div>
+   <div class="tablewrap"><table><thead><tr><th>N°</th><th>Date</th><th>Mode</th><th class="hide-s">Pièce</th><th class="hide-s">Remarque</th><th class="n">Montant</th><th class="n hide-s">Cumul</th></tr></thead><tbody>
+    ${rows.map(({x,i,c})=>`<tr><td class="no">${String(i).padStart(3,"0")}</td><td>${dFr(x.date)}</td><td><span class="prod">${esc(x.mode||"—")}</span></td><td class="hide-s">${esc(x.ref||"—")}</td><td class="hide-s">${esc(x.note||"")}</td><td class="n">${F(x.montant)}</td><td class="n cum hide-s">${F(c)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="2">Total pris</td><td class="hide-s"></td><td class="hide-s"></td><td></td><td class="n">${F(tot)}</td><td class="hide-s"></td></tr></tfoot></table></div>`
+   :`<div class="ledger-e">Aucune avance reçue pour l'instant.</div>`}
+   <div class="ledger-f"><span>Arrêté au ${arrete()} · ${esc(CFG.nom)}</span>${n?`<button class="btn ghost sm" type="button" data-avprint="${pid}">Imprimer l'état (PDF)</button>`:""}</div></section>`}
+function avPrint(pid){const p=pisById(pid);if(pid&&!p)return;
+  if(pid){const A=avList(pid);let c=0;const L=A.map((x,i)=>{c+=+x.montant||0;return `N° ${String(i+1).padStart(3,"0")} · ${dFr(x.date)} · ${x.mode||"—"}${x.ref?" · pièce "+x.ref:""} : ${F(x.montant)}`});
+    const s=stats(pid);printDoc("État des avances",[`ÉTAT DES AVANCES · ${p.nom.toUpperCase()}`,`${CFG.nom}`,`Arrêté au ${arrete()}`,"",...L,"",`Nombre d'avances : ${nf(A.length)}`,`TOTAL DU MONTANT PRIS : ${F(sumMt(A))}`,`Valeur du poids rendu : ${F(s.valAll)}`,`Remboursé en argent : ${F(s.rb)}`,`${s.solde>=0?"Reste à justifier":"La coopérative doit"} : ${F(Math.abs(s.solde))}`,"","Signature du pisteur : ................................","Signature du trésorier : ................................"].join("\n"),"",true);return}
+  const L=PIS.map(p=>({p,s:stats(p.id),n:avList(p.id).length})).filter(x=>x.s.av>0).sort((a,b)=>b.s.av-a.s.av),T=L.reduce((t,x)=>t+x.s.av,0);
+  printDoc("État global des avances",[`ÉTAT GLOBAL DES AVANCES AUX PISTEURS`,`${CFG.nom}`,`Arrêté au ${arrete()}`,"",...L.map(({p,s,n})=>`${p.nom} (${n} avance${n>1?"s":""}) : ${F(s.av)}`),"",`Nombre de pisteurs : ${nf(L.length)}`,`TOTAL DU MONTANT PRIS : ${F(T)}`,`Reste à justifier : ${F(L.reduce((t,x)=>t+Math.max(0,x.s.solde),0))}`,"","Visa du trésorier : ................................","Visa du PCA : ................................"].join("\n"),"",true)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-avprint]");if(b)avPrint(b.dataset.avprint)});
 function renderArg(){const L=PIS.map(p=>({p,s:stats(p.id),n:MVT.filter(x=>x.pisteurId===p.id&&x.type==="avance").length})).filter(x=>x.s.av>0).sort((a,b)=>b.s.av-a.s.av);
   const T=L.reduce((o,x)=>(o.av+=x.s.av,o.rb+=x.s.rb,o.so+=Math.max(0,x.s.solde),o.n+=x.n,o),{av:0,rb:0,so:0,n:0});
-  $("#argTot").innerHTML=`<div class="card"><h2 style="font-size:1.05rem">Totalité du montant pris par les pisteurs</h2><p class="note">Depuis le début, sans limite de date : <b>${nf(T.n)} avance(s)</b> pour <b style="font-size:1.1rem">${F(T.av)}</b>.</p>
-   ${tbl(L.map(({p,s,n})=>`<tr><td><b>${esc(p.nom)}</b></td><td class="n">${nf(n)}</td><td class="n"><b>${F(s.av)}</b></td><td class="n">${F(s.valAll)}</td><td class="n">${F(s.rb)}</td><td class="n" style="${s.solde>0?"color:var(--ko)":""}">${s.solde>=0?F(s.solde):"− "+F(-s.solde)}</td><td><button class="btn ghost sm" data-fiche="${p.id}">Détail</button></td></tr>`),
-    `<th>Pisteur</th><th class="n">Avances</th><th class="n">Montant pris</th><th class="n">Valeur rendue</th><th class="n">Remboursé</th><th class="n">Reste à justifier</th><th></th>`,"Aucune avance remise pour l'instant.",
-    `<tfoot><tr style="font-weight:700"><td>Total</td><td class="n">${nf(T.n)}</td><td class="n">${F(T.av)}</td><td></td><td class="n">${F(T.rb)}</td><td class="n">${F(T.so)}</td><td></td></tr></tfoot>`)}</div>`;
+  const SO=L.reduce((t,x)=>t+Math.max(0,x.s.solde),0),VR=L.reduce((t,x)=>t+x.s.valAll,0);
+  $("#argTot").innerHTML=`<section class="ledger"><div class="ledger-h"><div><span class="eyebrow">État global · depuis le début</span><h2>Totalité du montant pris par les pisteurs</h2></div><div class="ledger-tot"><b>${F(T.av)}</b><small>${nf(T.n)} avance${T.n>1?"s":""} · ${nf(L.length)} pisteur${L.length>1?"s":""}</small></div></div>
+   ${L.length?`<div class="ledger-k"><div><span>Valeur rendue au magasin</span><b>${F(VR)}</b></div><div><span>Remboursé en argent</span><b>${F(T.rb)}</b></div><div><span>Reste à justifier</span><b style="color:${SO>0?"var(--ko)":"var(--ok)"}">${F(SO)}</b></div><div><span>Plus gros montant pris</span><b>${esc(L[0].p.nom)}</b><small>${F(L[0].s.av)}</small></div></div>
+   <div class="tablewrap"><table><thead><tr><th>Pisteur</th><th class="n hide-s">Avances</th><th class="n">Montant pris</th><th class="hide-s">Part</th><th class="n hide-s">Valeur rendue</th><th class="n hide-s">Remboursé</th><th class="n">Reste à justifier</th><th></th></tr></thead><tbody>
+    ${L.map(({p,s,n})=>{const pc=T.av?s.av/T.av*100:0;return `<tr><td><b>${esc(p.nom)}</b>${p.zone?`<br><small style="color:var(--muted)">${esc(p.zone)}</small>`:""}</td><td class="n hide-s">${nf(n)}</td><td class="n">${F(s.av)}</td><td class="hide-s"><small>${nf(pc,1)} %</small><span class="bar"><i style="width:${pc.toFixed(1)}%"></i></span></td><td class="n hide-s">${F(s.valAll)}</td><td class="n hide-s">${F(s.rb)}</td><td class="n" style="color:${s.solde>0?"var(--ko)":"var(--ok)"}">${s.solde>=0?F(s.solde):"− "+F(-s.solde)}</td><td><button class="btn ghost sm" data-fiche="${p.id}">Détail</button></td></tr>`}).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="n hide-s">${nf(T.n)}</td><td class="n">${F(T.av)}</td><td class="hide-s">100 %</td><td class="n hide-s">${F(VR)}</td><td class="n hide-s">${F(T.rb)}</td><td class="n">${F(SO)}</td><td></td></tr></tfoot></table></div>`:`<div class="ledger-e">Aucune avance remise pour l'instant.</div>`}
+   <div class="ledger-f"><span>Arrêté au ${arrete()} · ${esc(CFG.nom)}</span>${L.length?`<button class="btn ghost sm" type="button" data-avprint="">Imprimer l'état global (PDF)</button>`:""}</div></section>`;
   const m=MVT.filter(x=>inP(x.date||"")).sort((x,y)=>(y.date||"").localeCompare(x.date||""));
   $("#argTable").innerHTML=tbl(m.map(x=>{const p=pisById(x.pisteurId);return`<tr><td>${dFr(x.date)}</td><td>${esc(p?p.nom:"(supprimé)")}</td><td><span class="pill ${x.type==="avance"?"p-ko":x.type==="remb"?"p-ok":"p-warn"}">${TYP[x.type]}</span></td><td class="n">${F(x.montant)}</td><td>${esc(x.mode)}${x.ref?`<br><small>${esc(x.ref)}</small>`:""}</td><td>${esc(x.note||"")}</td>
     <td style="white-space:nowrap"><button class="btn ghost sm" data-recu="g|${x.id}">Reçu</button> <button class="btn ghost sm" data-del="mouvements|${x.id}">Annuler</button></td></tr>`}),
@@ -808,18 +865,14 @@ function renderPM(){const el=$("#t-pm"),pid=PIS_ME();if(!pid){el.innerHTML="";re
   if(!p){el.innerHTML='<p class="note">Chargement…</p>';return}if(p.actif===false){logout();toast("Votre accès pisteur est désactivé.");return}
   const S=stats(pid);const all=a=>a.filter(x=>x.pisteurId===pid).sort((x,y)=>(y.date||"").localeCompare(x.date||"")),mine=a=>all(a).slice(0,30);
   const AV=all(MVT).filter(x=>x.type==="avance"),MV=all(MVT);
-  const avPar=AV.reduce((o,x)=>{const k=x.mode||"Autre";o[k]=(o[k]||0)+(+x.montant||0);return o},{});
-  const tfoot=(lbl,val,n)=>`<tfoot><tr style="font-weight:700;background:var(--soft,#f3f6f2)"><td colspan="${n}">${lbl}</td><td class="n">${val}</td></tr></tfoot>`;
   el.innerHTML=`<div class="toolbar"><h2>Bonjour ${esc(p.nom)}</h2><div class="r"><button class="btn" id="pmAch">+ Déclarer un achat</button><button class="btn ghost" id="pmRel">Copier mon relevé</button></div></div>
    <p class="note">Votre compte auprès de ${esc(CFG.nom)}, depuis le début de vos opérations. Pour toute erreur, adressez-vous au magasin.</p>
-   <div class="kpis"><div class="kpi" style="cursor:pointer" onclick="document.getElementById('pmTotal').scrollIntoView({behavior:'smooth'})"><span>Montant pris (total)</span><b>${F(S.av)}</b><small>${nf(AV.length)} avance(s) · voir le détail</small></div>
+   <div class="kpis"><div class="kpi lnk" onclick="document.getElementById('pmTotal').scrollIntoView({behavior:'smooth'})"><span>Montant pris (total)</span><b>${F(S.av)}</b><small>${nf(AV.length)} avance(s) · voir le détail</small></div>
     <div class="kpi"><span>Poids rendu</span><b>${KG(S.kgAll)}</b><small>valeur ${F(S.valAll)}</small></div>
     <div class="kpi ${S.solde>0?"ko":""}"><span>${S.solde>=0?"Argent restant à justifier":"La coopérative vous doit"}</span><b>${F(Math.abs(S.solde))}</b><small>remboursé ${F(S.rb)}</small></div>
     <div class="kpi"><span>Commission due</span><b>${F(Math.max(0,S.comDue))}</b><small>déjà payée ${F(S.cp)}</small></div>
     <div class="kpi ${S.sReste>0?"warn":""}"><span>Sacs chez vous</span><b>${nf(S.sReste)}</b><small>${S.sacs.filter(t=>t.reste).map(t=>nf(t.reste)+" "+esc(t.nom.toLowerCase())).join(", ")||"aucun"}</small></div></div>
-   <div class="card" id="pmTotal"><h2 style="font-size:1.05rem">Totalité du montant pris</h2>
-    <p class="note">Toutes les avances reçues de la coopérative depuis le début, sans limite de date : <b>${nf(AV.length)} avance(s)</b> pour un total de <b style="font-size:1.1rem">${F(S.av)}</b>.${Object.keys(avPar).length>1?" Par mode : "+Object.entries(avPar).map(([k,v])=>esc(k)+" "+F(v)).join(" · ")+".":""}</p>
-    ${tbl(AV.map(x=>`<tr><td>${dFr(x.date)}</td><td>${esc(x.mode||"")}</td><td>${esc(x.ref||"")}</td><td>${esc(x.note||"")}</td><td class="n">${F(x.montant)}</td></tr>`),`<th>Date</th><th>Mode</th><th>Pièce</th><th>Remarque</th><th class="n">Montant</th>`,"Aucune avance reçue pour l'instant.",tfoot("Total pris ("+nf(AV.length)+" avance(s))",F(S.av),4))}</div>
+   ${avLedger(pid,{id:"pmTotal"})}
    <h2>Mes achats déclarés</h2>${tbl(mine(ACH).map(x=>`<tr><td>${dFr(x.date)}</td><td>${esc(x.producteur)}<br><small>${esc(x.village||"")}</small></td><td>${esc(pName(x.produit))}</td><td class="n">${KG(x.poidsNet)}</td><td class="n">${F(x.montant)}</td></tr>`),`<th>Date</th><th>Producteur</th><th>Produit</th><th class="n">Poids net</th><th class="n">Montant</th>`,"Vos achats apparaîtront ici.")}
    <h2>Mes livraisons au magasin</h2>${tbl(mine(LIV).map(x=>`<tr><td>${dFr(x.date)}</td><td>${esc(pName(x.produit))}</td><td>${esc(magName(livMag(x)))}</td><td class="n">${nf(x.sacs)}</td><td class="n">${KG(x.poids)}</td><td class="n">${F(x.valeur)}</td></tr>`),`<th>Date</th><th>Produit</th><th>Magasin</th><th class="n">Sacs</th><th class="n">Poids reçu</th><th class="n">Valeur</th>`,"Les livraisons enregistrées par le magasin apparaîtront ici.")}
    <div class="card"><h2 style="font-size:1.05rem">Rembourser</h2>${calcTable(pid)}
@@ -829,7 +882,7 @@ function renderPM(){const el=$("#t-pm"),pid=PIS_ME();if(!pid){el.innerHTML="";re
      <div><label for="pmRbRef">Référence de la transaction (SMS)</label><input id="pmRbRef"></div>
      <div class="full"><p class="err" id="pmRbErr" hidden></p><button class="btn" type="submit">Déclarer mon remboursement</button></div></form>`:`<p class="note">Vous ne devez rien pour l'instant.</p>`}
     ${PEND.filter(x=>x.pisteurId===pid).length?`<p class="note">En attente de vérification : ${PEND.filter(x=>x.pisteurId===pid).map(x=>F(x.montant)+" le "+dFr(x.date)).join(", ")}</p>`:""}</div>
-   <h2>Mon argent (tous les mouvements)</h2>${tbl(MV.map(x=>`<tr><td>${dFr(x.date)}</td><td>${TYP[x.type]}</td><td class="n">${F(x.montant)}</td><td>${esc(x.mode)}</td></tr>`),`<th>Date</th><th>Type</th><th class="n">Montant</th><th>Mode</th>`,"Les avances et paiements apparaîtront ici.",`<tfoot><tr style="font-weight:700"><td colspan="2">Avances ${F(S.av)} · Remboursé ${F(S.rb)} · Commissions payées ${F(S.cp)}</td><td class="n" colspan="2">${nf(MV.length)} mouvement(s)</td></tr></tfoot>`)}`;
+   <h2>Mon argent (tous les mouvements)</h2>${tbl(MV.map(x=>`<tr><td>${dFr(x.date)}</td><td>${TYP[x.type]}</td><td class="n">${F(x.montant)}</td><td>${esc(x.mode)}</td></tr>`),`<th>Date</th><th>Type</th><th class="n">Montant</th><th>Mode</th>`,"Les avances et paiements apparaîtront ici.",`<tfoot><tr class="mvt-foot"><td colspan="2">Avances ${F(S.av)} · Remboursé ${F(S.rb)} · Commissions payées ${F(S.cp)}</td><td class="n" colspan="2">${nf(MV.length)} mouvement(s)</td></tr></tfoot>`)}`;
   $("#pmAch").onclick=()=>openAch(pid);
   const pf=$("#pmRbForm");if(pf)pf.addEventListener("submit",async e=>{e.preventDefault();const mt=Math.round(+$("#pmRbMt").value||0),mode=$("#pmRbMode").value,ref=$("#pmRbRef").value.trim();
     if(!(mt>0))return err("#pmRbErr","Indiquez le montant payé.");if(mt>Math.round(S.solde))return err("#pmRbErr","Le montant dépasse ce que vous devez ("+F(S.solde)+").");if(mode!=="Espèces"&&ref.length<4)return err("#pmRbErr","Indiquez la référence reçue par SMS.");
@@ -1056,8 +1109,7 @@ function openFiche(pid){ficheId=pid;const p=pisById(pid);if(!p)return;const s=st
    <div class="tablewrap"><table><thead><tr><th>Compte depuis le début</th><th class="n">Montant</th></tr></thead><tbody>
     <tr><td>Montant pris (avances)</td><td class="n">${F(s.av)}</td></tr><tr><td>Poids rendu au magasin</td><td class="n">${KG(s.kgAll)}</td></tr><tr><td>Valeur du poids rendu</td><td class="n">${F(s.valAll)}</td></tr>
     <tr><td>Remboursé en argent</td><td class="n">${F(s.rb)}</td></tr><tr><td><b>${s.solde>=0?"Argent restant à justifier":"La coopérative doit au pisteur"}</b></td><td class="n" style="color:${s.solde>0?"var(--ko)":"var(--ok)"}">${F(Math.abs(s.solde))}</td></tr></tbody></table></div>
-   ${(()=>{const AV=MVT.filter(x=>x.pisteurId===pid&&x.type==="avance").sort((x,y)=>(y.date||"").localeCompare(x.date||""));
-     return `<h3 style="margin:14px 0 6px">Totalité du montant pris : ${F(s.av)} <small style="font-weight:400">(${nf(AV.length)} avance(s), depuis le début)</small></h3>`+tbl(AV.map(x=>`<tr><td>${dFr(x.date)}</td><td>${esc(x.mode||"")}</td><td>${esc(x.ref||"")}</td><td>${esc(x.note||"")}</td><td class="n">${F(x.montant)}</td></tr>`),`<th>Date</th><th>Mode</th><th>Pièce</th><th>Remarque</th><th class="n">Montant</th>`,"Aucune avance remise à ce pisteur.",`<tfoot><tr style="font-weight:700"><td colspan="4">Total pris</td><td class="n">${F(s.av)}</td></tr></tfoot>`)})()}
+   ${avLedger(pid,{who:true})}
    <div class="tablewrap"><table><thead><tr><th>Sacs</th><th class="n">Remis vides</th><th class="n">Rendus pleins</th><th class="n">Rendus vides</th><th class="n">Restants chez le pisteur</th></tr></thead><tbody>${s.sacs.map(t=>`<tr><td>${esc(t.nom)}</td><td class="n">${nf(t.rem)}</td><td class="n">${nf(t.plein)}</td><td class="n">${nf(t.vide)}</td><td class="n" style="${t.reste>0?"color:var(--ko)":""}">${nf(t.reste)}</td></tr>`).join("")}</tbody></table></div>
    ${Object.keys(byP).length?`<div class="tablewrap"><table><thead><tr><th>Produit</th><th class="n">Collecté</th><th class="n">Livré</th><th class="n">Écart</th><th class="n">Valeur livrée</th></tr></thead><tbody>${Object.entries(byP).map(([k,o])=>`<tr><td>${esc(pName(k))}</td><td class="n">${KG(o.a)}</td><td class="n">${KG(o.l)}</td><td class="n">${KG(o.a-o.l)}</td><td class="n">${F(o.v)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Aucun achat ni livraison sur la période choisie.</p>`}
    <div class="mf" style="justify-content:flex-start"><button class="btn sm" data-new="achat" data-p="${pid}">+ Achat</button><button class="btn sm" data-new="livraison" data-p="${pid}">+ Livraison</button><button class="btn ghost sm" data-new="argent" data-p="${pid}" data-ty="avance">+ Avance</button><button class="btn ghost sm" data-new="argent" data-p="${pid}" data-ty="com">Payer la commission</button><button class="btn ghost sm" data-new="sacs" data-p="${pid}">+ Sacs</button></div>`;
