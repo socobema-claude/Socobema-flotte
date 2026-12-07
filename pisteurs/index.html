@@ -799,14 +799,20 @@ const coopNums=()=>[["Orange Money",CFG.om],["MTN MoMo",CFG.mtn],["Moov Money",C
 /* Espace du pisteur : il ne voit que son propre compte */
 function renderPM(){const el=$("#t-pm"),pid=PIS_ME();if(!pid){el.innerHTML="";return}const p=pisById(pid);
   if(!p){el.innerHTML='<p class="note">Chargement…</p>';return}if(p.actif===false){logout();toast("Votre accès pisteur est désactivé.");return}
-  const S=stats(pid);const mine=a=>a.filter(x=>x.pisteurId===pid).sort((x,y)=>(y.date||"").localeCompare(x.date||"")).slice(0,30);
+  const S=stats(pid);const all=a=>a.filter(x=>x.pisteurId===pid).sort((x,y)=>(y.date||"").localeCompare(x.date||"")),mine=a=>all(a).slice(0,30);
+  const AV=all(MVT).filter(x=>x.type==="avance"),MV=all(MVT);
+  const avPar=AV.reduce((o,x)=>{const k=x.mode||"Autre";o[k]=(o[k]||0)+(+x.montant||0);return o},{});
+  const tfoot=(lbl,val,n)=>`<tfoot><tr style="font-weight:700;background:var(--soft,#f3f6f2)"><td colspan="${n}">${lbl}</td><td class="n">${val}</td></tr></tfoot>`;
   el.innerHTML=`<div class="toolbar"><h2>Bonjour ${esc(p.nom)}</h2><div class="r"><button class="btn" id="pmAch">+ Déclarer un achat</button><button class="btn ghost" id="pmRel">Copier mon relevé</button></div></div>
    <p class="note">Votre compte auprès de ${esc(CFG.nom)}, depuis le début de vos opérations. Pour toute erreur, adressez-vous au magasin.</p>
-   <div class="kpis"><div class="kpi"><span>Montant pris</span><b>${F(S.av)}</b><small>avances reçues</small></div>
+   <div class="kpis"><div class="kpi" style="cursor:pointer" onclick="document.getElementById('pmTotal').scrollIntoView({behavior:'smooth'})"><span>Montant pris (total)</span><b>${F(S.av)}</b><small>${nf(AV.length)} avance(s) · voir le détail</small></div>
     <div class="kpi"><span>Poids rendu</span><b>${KG(S.kgAll)}</b><small>valeur ${F(S.valAll)}</small></div>
     <div class="kpi ${S.solde>0?"ko":""}"><span>${S.solde>=0?"Argent restant à justifier":"La coopérative vous doit"}</span><b>${F(Math.abs(S.solde))}</b><small>remboursé ${F(S.rb)}</small></div>
     <div class="kpi"><span>Commission due</span><b>${F(Math.max(0,S.comDue))}</b><small>déjà payée ${F(S.cp)}</small></div>
     <div class="kpi ${S.sReste>0?"warn":""}"><span>Sacs chez vous</span><b>${nf(S.sReste)}</b><small>${S.sacs.filter(t=>t.reste).map(t=>nf(t.reste)+" "+esc(t.nom.toLowerCase())).join(", ")||"aucun"}</small></div></div>
+   <div class="card" id="pmTotal"><h2 style="font-size:1.05rem">Totalité du montant pris</h2>
+    <p class="note">Toutes les avances reçues de la coopérative depuis le début, sans limite de date : <b>${nf(AV.length)} avance(s)</b> pour un total de <b style="font-size:1.1rem">${F(S.av)}</b>.${Object.keys(avPar).length>1?" Par mode : "+Object.entries(avPar).map(([k,v])=>esc(k)+" "+F(v)).join(" · ")+".":""}</p>
+    ${tbl(AV.map(x=>`<tr><td>${dFr(x.date)}</td><td>${esc(x.mode||"")}</td><td>${esc(x.ref||"")}</td><td>${esc(x.note||"")}</td><td class="n">${F(x.montant)}</td></tr>`),`<th>Date</th><th>Mode</th><th>Pièce</th><th>Remarque</th><th class="n">Montant</th>`,"Aucune avance reçue pour l'instant.",tfoot("Total pris ("+nf(AV.length)+" avance(s))",F(S.av),4))}</div>
    <h2>Mes achats déclarés</h2>${tbl(mine(ACH).map(x=>`<tr><td>${dFr(x.date)}</td><td>${esc(x.producteur)}<br><small>${esc(x.village||"")}</small></td><td>${esc(pName(x.produit))}</td><td class="n">${KG(x.poidsNet)}</td><td class="n">${F(x.montant)}</td></tr>`),`<th>Date</th><th>Producteur</th><th>Produit</th><th class="n">Poids net</th><th class="n">Montant</th>`,"Vos achats apparaîtront ici.")}
    <h2>Mes livraisons au magasin</h2>${tbl(mine(LIV).map(x=>`<tr><td>${dFr(x.date)}</td><td>${esc(pName(x.produit))}</td><td>${esc(magName(livMag(x)))}</td><td class="n">${nf(x.sacs)}</td><td class="n">${KG(x.poids)}</td><td class="n">${F(x.valeur)}</td></tr>`),`<th>Date</th><th>Produit</th><th>Magasin</th><th class="n">Sacs</th><th class="n">Poids reçu</th><th class="n">Valeur</th>`,"Les livraisons enregistrées par le magasin apparaîtront ici.")}
    <div class="card"><h2 style="font-size:1.05rem">Rembourser</h2>${calcTable(pid)}
@@ -816,7 +822,7 @@ function renderPM(){const el=$("#t-pm"),pid=PIS_ME();if(!pid){el.innerHTML="";re
      <div><label for="pmRbRef">Référence de la transaction (SMS)</label><input id="pmRbRef"></div>
      <div class="full"><p class="err" id="pmRbErr" hidden></p><button class="btn" type="submit">Déclarer mon remboursement</button></div></form>`:`<p class="note">Vous ne devez rien pour l'instant.</p>`}
     ${PEND.filter(x=>x.pisteurId===pid).length?`<p class="note">En attente de vérification : ${PEND.filter(x=>x.pisteurId===pid).map(x=>F(x.montant)+" le "+dFr(x.date)).join(", ")}</p>`:""}</div>
-   <h2>Mon argent</h2>${tbl(mine(MVT).map(x=>`<tr><td>${dFr(x.date)}</td><td>${TYP[x.type]}</td><td class="n">${F(x.montant)}</td><td>${esc(x.mode)}</td></tr>`),`<th>Date</th><th>Type</th><th class="n">Montant</th><th>Mode</th>`,"Les avances et paiements apparaîtront ici.")}`;
+   <h2>Mon argent (tous les mouvements)</h2>${tbl(MV.map(x=>`<tr><td>${dFr(x.date)}</td><td>${TYP[x.type]}</td><td class="n">${F(x.montant)}</td><td>${esc(x.mode)}</td></tr>`),`<th>Date</th><th>Type</th><th class="n">Montant</th><th>Mode</th>`,"Les avances et paiements apparaîtront ici.",`<tfoot><tr style="font-weight:700"><td colspan="2">Avances ${F(S.av)} · Remboursé ${F(S.rb)} · Commissions payées ${F(S.cp)}</td><td class="n" colspan="2">${nf(MV.length)} mouvement(s)</td></tr></tfoot>`)}`;
   $("#pmAch").onclick=()=>openAch(pid);
   const pf=$("#pmRbForm");if(pf)pf.addEventListener("submit",async e=>{e.preventDefault();const mt=Math.round(+$("#pmRbMt").value||0),mode=$("#pmRbMode").value,ref=$("#pmRbRef").value.trim();
     if(!(mt>0))return err("#pmRbErr","Indiquez le montant payé.");if(mt>Math.round(S.solde))return err("#pmRbErr","Le montant dépasse ce que vous devez ("+F(S.solde)+").");if(mode!=="Espèces"&&ref.length<4)return err("#pmRbErr","Indiquez la référence reçue par SMS.");
