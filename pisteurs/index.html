@@ -190,7 +190,8 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   </section>
 
   <section role="tabpanel" id="t-pis" hidden>
-    <div class="toolbar"><h2>Pisteurs</h2><div class="r"><button class="btn ghost" id="bXlPis" type="button">Importer l'Excel</button><button class="btn" id="bAddPis">+ Ajouter un pisteur</button></div></div>
+    <div class="toolbar"><h2>Pisteurs</h2><div class="r"><button class="btn ghost" id="bGs" type="button">Google Sheets</button><button class="btn ghost" id="bXlPis" type="button">Importer l'Excel</button><button class="btn" id="bAddPis">+ Ajouter un pisteur</button></div></div>
+    <p class="note" id="gsStat" hidden></p>
     <input type="file" id="xlFile" accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
     <div class="list" id="pisList"></div>
   </section>
@@ -390,6 +391,19 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   <div class="mf"><button type="button" class="btn ghost" data-close>Annuler</button><button class="btn" type="submit">Enregistrer</button></div>
 </form>
 
+<div class="modal" id="mGs" hidden aria-label="Liaison Google Sheets">
+  <div class="mh"><h2>Liaison automatique avec Google Sheets</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
+  <p class="note">Le tableau des pisteurs est rempli dans Google Sheets. La plateforme le relit toute seule à l'ouverture puis toutes les 5 minutes : nouvelles avances et livraisons ajoutées, lignes corrigées ou effacées annulées. Le tableau fait foi.</p>
+  <div class="f">
+    <div class="full"><label for="gsUrl">Lien « Publier sur le web » du tableau (format Microsoft Excel)</label><input id="gsUrl" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/e/…/pub?output=xlsx"></div>
+    <div><label for="gsProd">Produit livré</label><select id="gsProd"></select></div>
+    <div><label for="gsMag">Magasin de réception</label><select id="gsMag"></select></div>
+  </div>
+  <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
+  <p class="note" id="gsInfo"></p>
+  <p class="err" id="gsErr" hidden></p>
+  <div class="mf"><button type="button" class="btn ghost" id="gsOff">Retirer la liaison</button><button type="button" class="btn ghost" id="gsNow">Synchroniser maintenant</button><button class="btn" type="button" id="gsSave">Enregistrer</button></div>
+</div>
 <div class="modal" id="mXl" hidden aria-label="Importer le fichier Excel">
   <div class="mh"><h2>Importer le fichier Excel</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
   <p class="note" id="xlFileName"></p>
@@ -757,7 +771,7 @@ function applyPerms(){const vis=(el,ok)=>{if(el)el.hidden=!ok};
   document.querySelectorAll("[data-pispin]").forEach(b=>vis(b,can("pis")));
   document.querySelectorAll("[data-pconf],[data-prefus],[data-rbgo]").forEach(b=>vis(b,can("arg")));const rf=$("#rbForm");if(rf)rf.hidden=!can("arg");
   document.querySelectorAll("[data-payprod]").forEach(b=>vis(b,can("arg")));document.querySelectorAll("[data-editpis]").forEach(b=>vis(b,can("pis")));
-  document.querySelectorAll("[data-csv]").forEach(b=>vis(b,can("exp")));vis($("#bBackup"),can("exp"));vis($("#bAddPis"),can("pis"));vis($("#bXlPis"),can("pis")&&can("liv")&&can("arg"));vis($("#bMagReg"),can("reg"));
+  document.querySelectorAll("[data-csv]").forEach(b=>vis(b,can("exp")));vis($("#bBackup"),can("exp"));vis($("#bAddPis"),can("pis"));vis($("#bXlPis"),can("pis")&&can("liv")&&can("arg"));vis($("#bGs"),can("pis")&&can("liv")&&can("arg"));vis($("#bMagReg"),can("reg"));
   const rb=$("#regForm button[type=submit]");rb.disabled=!can("reg");rb.textContent=can("reg")?"Enregistrer":"Lecture seule (réservé au PCA et au Directeur)";
   vis($("#accLocal"),ADMIN());vis(document.querySelector('.tab[data-t="cpt"]'),canCpt());vis($("#accOwn"),ADMIN());vis($("#accImport"),ADMIN());vis($("#accLink"),!!SESSION&&!PIS_ME());
   const r=myRole();$("#meBadge").textContent=db&&SESSION?("Connecté : "+who(ACTOR())+" · "+roleName(r)):"";$("#bLock").hidden=!SESSION;
@@ -898,13 +912,52 @@ $("#xlFile").addEventListener("change",async e=>{const f=e.target.files[0];e.tar
   if(prods.some(([k])=>k==="anacarde"))$("#xlProd").value="anacarde";
   magOpts("#xlMag",principal().id);$("#xlFileName").textContent="Fichier : "+f.name;err("#xlErr","");xlRender();open_("#mXl")});
 $("#xlProd").addEventListener("change",xlRender);$("#xlMag").addEventListener("change",xlRender);
+async function xlCommit(P,A){const W=[...P.newPis.map(n=>["pisteurs/"+n.id,n.data]),...P.mvt.map(m=>["mouvements/"+m.id,m.data]),...P.liv.map(l=>["livraisons/"+l.id,l.data])];
+  for(let i=0;i<W.length;i+=400){const bt=fdb.batch();W.slice(i,i+400).forEach(([pa,v])=>bt.set(fdb.doc(pa),v));await bt.commit()}
+  let nA=0;if(can("ann")&&A.length){const t=new Date().toISOString();
+    for(let i=0;i<A.length;i+=400){const bt=fdb.batch(),part=A.slice(i,i+400);part.forEach(x=>bt.update(fdb.doc(x._c+"/"+x.id),{annule:true,motifAnnul:"Ligne retirée ou corrigée dans le tableau des pisteurs",annuleLe:t,annulePar:ACTOR()}));await bt.commit();nA+=part.length}}
+  return nA}
 $("#xlGo").onclick=async()=>{if(needDb("#xlErr")||!XLPLAN)return;const P=XLPLAN,b=$("#xlGo");b.disabled=true;b.textContent="Import en cours…";
-  try{const W=[...P.newPis.map(n=>["pisteurs/"+n.id,n.data]),...P.mvt.map(m=>["mouvements/"+m.id,m.data]),...P.liv.map(l=>["livraisons/"+l.id,l.data])];
-    for(let i=0;i<W.length;i+=400){const bt=fdb.batch();W.slice(i,i+400).forEach(([pa,v])=>bt.set(fdb.doc(pa),v));await bt.commit()}
-    let nA=0;if(can("ann")){const A=P.annul.filter(x=>!locked(x.date)),t=new Date().toISOString();
-      for(let i=0;i<A.length;i+=400){const bt=fdb.batch();A.slice(i,i+400).forEach(x=>bt.update(fdb.doc(x._c+"/"+x.id),{annule:true,motifAnnul:"Ligne retirée ou corrigée dans le fichier Excel",annuleLe:t,annulePar:ACTOR()}));await bt.commit();nA+=Math.min(400,A.length-i)}}
+  try{const nA=await xlCommit(P,P.annul.filter(x=>!locked(x.date)));
     close_();XLDATA=null;XLPLAN=null;toast(`Import terminé : ${P.mvt.length} avance(s), ${P.liv.length} livraison(s)${nA?", "+nA+" annulée(s)":""}`)}
   catch(x){err("#xlErr","L'import n'a pas abouti ("+((x&&x.code)||"erreur")+"). Vérifiez votre connexion et réessayez : rien ne sera compté deux fois.");b.disabled=false;b.textContent="Importer"}};
+
+/* Liaison automatique avec Google Sheets (lien « Publier sur le web », format xlsx).
+   Réglage gardé dans identites_pis/_excel : lisible seulement par ceux qui gèrent les pisteurs. */
+let GS_BUSY=false,GS_LAST=0,PIS_READY=false;
+const gsLink=()=>(typeof IDP!=="undefined"&&IDP&&IDP._excel&&IDP._excel.url)?IDP._excel:null;
+const gsCan=()=>can("pis")&&can("liv")&&can("arg");
+function gsNorm(u){u=String(u||"").trim();if(!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/e\/[\w-]+\/pub(html)?/.test(u))return"";
+  const b=u.replace(/\/pubhtml.*$/,"/pub").replace(/\/pub\?.*$/,"/pub").replace(/\/pub$/,"/pub");return b+"?output=xlsx"}
+function gsStat(t){const e=$("#gsStat");if(!e)return;e.textContent=t||"";e.hidden=!t}
+const hm=()=>new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+async function gsSync(force){const L=gsLink();if(!L||GS_BUSY||!gsCan())return;
+  if(!RAW.livraisons||!RAW.mouvements||!PIS_READY){if(force)toast("Données en cours de chargement, réessayez dans un instant.");return}
+  GS_BUSY=true;GS_LAST=Date.now();gsStat("Lecture du tableau Google Sheets…");
+  try{await loadXlsx();const url=L.url+(L.url.includes("?")?"&":"?")+"t="+Date.now();const res=await fetch(url,{cache:"no-store"});if(!res.ok)throw new Error("http"+res.status);
+    const D=parseXl(XLSX.read(await res.arrayBuffer(),{type:"array"}));if(!D.length)throw new Error("vide");
+    const P=xlPlan(D,L.produit||"anacarde",L.magId||principal().id);
+    const exN=[...RAW.livraisons,...RAW.mouvements].filter(x=>x.src==="excel"&&!x.annule).length;
+    let A=can("ann")?P.annul.filter(x=>!locked(x.date)):[],held=0;
+    if(!force&&A.length>Math.max(5,exN*0.3)){held=A.length;A=[]}
+    const nA=await xlCommit(P,A),nN=P.mvt.length+P.liv.length;
+    gsStat(`Google Sheets : synchronisé à ${hm()}`+(nN||nA?` · ${P.mvt.length} avance(s) et ${P.liv.length} livraison(s) ajoutées${nA?", "+nA+" annulée(s)":""}`:" · tout est à jour")+(held?` · ${held} ligne(s) disparues d'un coup du tableau : vérifiez-le, puis « Synchroniser maintenant » pour confirmer leur annulation.`:""));
+    if(force)toast(nN||nA?"Synchronisation terminée":"Tout est déjà à jour")}
+  catch(x){const m=x&&x.message||"";gsStat(`Google Sheets : échec à ${hm()} — `+(m==="xlsx"||m==="Failed to fetch"?"pas de connexion internet.":m==="vide"?"aucune feuille « PISTEUR » dans le tableau publié.":/^http/.test(m)?"lien introuvable. Vérifiez que le tableau est toujours publié sur le web.":"enregistrement refusé ("+((x&&x.code)||m||"erreur")+"). Nouvel essai dans 5 minutes."));if(force)toast("La synchronisation n'a pas abouti")}
+  finally{GS_BUSY=false}}
+setInterval(()=>{if(document.visibilityState==="visible"&&gsLink()&&Date.now()-GS_LAST>5*60e3)gsSync(false)},15e3);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&gsLink()&&Date.now()-GS_LAST>60e3)gsSync(false)});
+$("#bGs").onclick=()=>{if(!guard("pis")||!guard("liv")||!guard("arg"))return;const L=IDP&&IDP._excel||{};
+  const prods=actProds();$("#gsProd").innerHTML=prods.map(([k,v])=>`<option value="${k}">${esc(v.nom)}</option>`).join("");$("#gsProd").value=L.produit||(prods.some(([k])=>k==="anacarde")?"anacarde":prods[0]&&prods[0][0]);
+  magOpts("#gsMag",L.magId||principal().id);$("#gsUrl").value=L.url||"";$("#gsOff").hidden=!L.url;$("#gsNow").hidden=!L.url;
+  $("#gsInfo").textContent=L.url?"Liaison active depuis le "+dFr((L.majLe||"").slice(0,10))+".":"Aucune liaison pour le moment.";err("#gsErr","");open_("#mGs")};
+$("#gsSave").onclick=async()=>{const u=gsNorm($("#gsUrl").value);
+  if(!u)return err("#gsErr","Ce lien ne convient pas. Il doit commencer par https://docs.google.com/spreadsheets/d/e/ : utilisez « Publier sur le web », pas le lien de partage.");
+  try{await fdb.doc("identites_pis/_excel").set({url:u,produit:$("#gsProd").value,magId:$("#gsMag").value,majLe:new Date().toISOString(),majPar:ACTOR()});
+    if(IDP)IDP._excel={url:u,produit:$("#gsProd").value,magId:$("#gsMag").value,majLe:new Date().toISOString()};
+    close_();toast("Liaison enregistrée : première synchronisation…");GS_LAST=0;gsSync(false)}catch(x){err("#gsErr","L'enregistrement n'a pas abouti. Vérifiez votre connexion et réessayez.")}};
+$("#gsNow").onclick=()=>{close_();gsSync(true)};
+$("#gsOff").onclick=async()=>{try{await fdb.doc("identites_pis/_excel").delete();if(IDP)delete IDP._excel;close_();gsStat("");toast("Liaison retirée : les données déjà importées restent")}catch(x){err("#gsErr","La suppression n'a pas abouti.")}};
 
 /* Remboursements selon le poids rendu */
 function detailRendu(pid){const by={};LIV.filter(x=>x.pisteurId===pid).forEach(x=>{const o=by[x.produit]=by[x.produit]||{kg:0,v:0};o.kg+=+x.poids||0;o.v+=+x.valeur||0});return by}
@@ -1317,13 +1370,13 @@ function cptExport(){if(!can("exp"))return toast("Votre rôle ne permet pas l'ex
 renderAll();fillReg();
 let UNSUB=[];
 function unsubAll(){UNSUB.forEach(f=>{try{f()}catch(e){}});UNSUB=[]}
-function clearData(){PIS=[];ACH=[];LIV=[];MVT=[];TR=[];SAC=[];PEND=[];ALLOPS=[];Object.keys(RAW).forEach(k=>delete RAW[k])}
+function clearData(){PIS_READY=false;GS_LAST=0;PIS=[];ACH=[];LIV=[];MVT=[];TR=[];SAC=[];PEND=[];ALLOPS=[];Object.keys(RAW).forEach(k=>delete RAW[k])}
 const fail=e=>{if(!auth||!auth.currentUser||!SESSION)return;console.error(e);$("#noDb").hidden=false;$("#noDb").textContent="La connexion aux données a été interrompue ("+((e&&e.code)||"erreur")+"). Rechargez la page."};
 function subscribeData(){unsubAll();clearData();$("#noDb").hidden=true;if(!SESSION){renderAll();return}
   const pid=PIS_ME(),q=c=>pid?fdb.collection(c).where("pisteurId","==",pid):fdb.collection(c);
   const ops=(c,set)=>UNSUB.push(q(c).onSnapshot(s=>{const all=s.docs.map(d=>({id:d.id,_c:c,...d.data()}));set(all);RAW[c]=all;ALLOPS=Object.values(RAW).flat();renderAll()},fail));
   if(pid)UNSUB.push(fdb.doc("pisteurs/"+pid).onSnapshot(s=>{PIS=s.exists?[{id:s.id,...s.data()}]:[];renderAll()},fail));
-  else UNSUB.push(fdb.collection("pisteurs").onSnapshot(s=>{PIS=s.docs.map(d=>({id:d.id,...d.data()}));renderAll()},fail));
+  else UNSUB.push(fdb.collection("pisteurs").onSnapshot(s=>{PIS=s.docs.map(d=>({id:d.id,...d.data()}));PIS_READY=true;renderAll()},fail));
   ops("achats",all=>{ACH=all.filter(x=>!x.annule)});
   ops("livraisons",all=>{LIV=all.filter(x=>!x.annule)});
   ops("sacs",all=>{SAC=all.filter(x=>!x.annule)});
