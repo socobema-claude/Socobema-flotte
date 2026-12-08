@@ -401,7 +401,13 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   </div>
   <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
   <p class="note" id="gsInfo"></p>
-  <p class="note" style="opacity:.6;margin:0">Version 16</p>
+  <p class="note" style="opacity:.6;margin:0">Version 17</p>
+  <div id="gsMapBox" hidden style="border:1px solid #6b8f5e;border-radius:10px;padding:10px 12px;margin:8px 0">
+    <b>Correspondance des noms</b>
+    <p class="note" style="margin:4px 0 8px">Ces noms du tableau ne sont pas écrits comme sur la plateforme. Choisissez le pisteur de la plateforme qui correspond : ses opérations seront rattachées à lui, et le doublon créé depuis le tableau sera supprimé.</p>
+    <div id="gsMapRows"></div>
+    <div style="margin-top:8px"><button type="button" class="btn" id="gsMapSave">Enregistrer les correspondances</button></div>
+  </div>
   <div id="gsReplBox" hidden style="border:1px solid #c9772b;border-radius:10px;padding:10px 12px;margin:8px 0">
     <label class="chk" style="align-items:flex-start"><input type="checkbox" id="gsRepl"> <span><b>Le tableau contient déjà ces opérations : annuler les saisies faites à la main</b><br><small id="gsReplN"></small></span></label>
   </div>
@@ -887,7 +893,7 @@ function xlPlan(data,produit,magId){
   const pr=CFG.prod[produit]||{},com=+pr.com||0,now=new Date().toISOString(),actor=ACTOR();
   const pick=base=>{for(let n=1;n<50;n++){const id=n===1?base:base+"b"+n,ex=byId.get(id);if(ex&&!ex.annule)return{id,keep:true};if(!ex&&!pend.has(id))return{id,keep:false}}return null};
   data.forEach(p=>{if(!p.rows.length&&!p.nom)return;P.nPis++;
-    const k=nomKey(p.nom),pis=PIS.find(x=>nomKey(x.nom)===k);let pid;
+    const k=nomKey(p.nom),mp=gsMap()[k],pis=(mp&&PIS.find(x=>x.id===mp))||PIS.find(x=>nomKey(x.nom)===k&&x.source!=="excel")||PIS.find(x=>nomKey(x.nom)===k);let pid;
     if(pis)pid=pis.id;else{pid="xl_"+(k.toLowerCase().replace(/ /g,"_").slice(0,60)||hashS(p.sheet));if(!P.newPis.some(n=>n.id===pid))P.newPis.push({id:pid,data:{nom:p.nom.slice(0,80),tel:"",piece:"",zone:"",produits:[produit],actif:true,source:"excel"}})}
     const seen={};
     p.rows.forEach(r=>{const date=r.date||today(),where=p.sheet+" ligne "+r.r;
@@ -939,12 +945,12 @@ async function gsSync(force){const L=gsLink();if(!L||GS_BUSY||!gsCan())return;
   if(!RAW.livraisons||!RAW.mouvements||!PIS_READY){if(force)toast("Données en cours de chargement, réessayez dans un instant.");return}
   GS_BUSY=true;GS_LAST=Date.now();gsStat("Lecture du tableau Google Sheets…");
   try{await loadXlsx();const url=L.url+(L.url.includes("?")?"&":"?")+"t="+Date.now();const res=await fetch(url,{cache:"no-store"});if(!res.ok)throw new Error("http"+res.status);
-    const D=parseXl(XLSX.read(await res.arrayBuffer(),{type:"array"}));if(!D.length)throw new Error("vide");
+    const D=parseXl(XLSX.read(await res.arrayBuffer(),{type:"array"}));GS_D=D;if(!D.length)throw new Error("vide");
     const P=xlPlan(D,L.produit||"anacarde",L.magId||principal().id);
     const exN=[...RAW.livraisons,...RAW.mouvements].filter(x=>x.src==="excel"&&!x.annule).length;
     let A=can("ann")?P.annul.filter(x=>!locked(x.date)):[],held=0;
     if(!force&&A.length>Math.max(5,exN*0.3)){held=A.length;A=[]}
-    const nA=await xlCommit(P,A),nN=P.mvt.length+P.liv.length;
+    const nA=await xlCommit(P,A),nN=P.mvt.length+P.liv.length;await gsCleanup(P,A);
     gsStat(`Google Sheets : synchronisé à ${hm()}`+(nN||nA?` · ${P.mvt.length} avance(s) et ${P.liv.length} livraison(s) ajoutées${nA?", "+nA+" annulée(s)":""}`:" · tout est à jour")+(held?` · ${held} ligne(s) disparues d'un coup du tableau : vérifiez-le, puis « Synchroniser maintenant » pour confirmer leur annulation.`:""));
     if(force)toast(nN||nA?"Synchronisation terminée":"Tout est déjà à jour")}
   catch(x){const m=x&&x.message||"";gsStat(`Google Sheets : échec à ${hm()} — `+(m==="xlsx"||m==="Failed to fetch"?"pas de connexion internet.":m==="vide"?"aucune feuille « PISTEUR » dans le tableau publié.":/^http/.test(m)?"lien introuvable. Vérifiez que le tableau est toujours publié sur le web.":"enregistrement refusé ("+((x&&x.code)||m||"erreur")+"). Nouvel essai dans 5 minutes."));if(force)toast("La synchronisation n'a pas abouti")}
@@ -956,7 +962,7 @@ $("#bGs").onclick=()=>{if(!guard("pis")||!guard("liv")||!guard("arg"))return;con
   magOpts("#gsMag",L.magId||principal().id);$("#gsUrl").value=L.url||"";$("#gsOff").hidden=!L.url;$("#gsNow").hidden=!L.url;
   const MAN=gsManual();$("#gsReplBox").hidden=!can("ann");$("#gsRepl").checked=false;
   $("#gsReplN").textContent=`${MAN.filter(x=>x._c==="mouvements").length} avance(s) (${F(MAN.filter(x=>x._c==="mouvements").reduce((a,x)=>a+(+x.montant||0),0))}) et ${MAN.filter(x=>x._c==="livraisons").length} livraison(s) (${KG(MAN.filter(x=>x._c==="livraisons").reduce((a,x)=>a+(+x.poids||0),0))}) saisies à la main seront annulées, puis remplacées par celles du tableau. Les achats bord champ, remboursements et commissions ne changent pas. Les annulations restent visibles dans le Journal.`;
-  $("#gsInfo").textContent=L.url?"Liaison active depuis le "+dFr((L.majLe||"").slice(0,10))+".":"Aucune liaison pour le moment.";err("#gsErr","");open_("#mGs")};
+  gsMapRender();$("#gsInfo").textContent=L.url?"Liaison active depuis le "+dFr((L.majLe||"").slice(0,10))+".":"Aucune liaison pour le moment.";err("#gsErr","");open_("#mGs")};
 function gsManual(){return[...(RAW.livraisons||[]).filter(x=>!x.annule&&x.src!=="excel"),...(RAW.mouvements||[]).filter(x=>!x.annule&&x.src!=="excel"&&x.type==="avance"&&x.statut!=="a_confirmer"&&x.statut!=="refuse")].filter(x=>!locked(x.date))}
 $("#gsSave").onclick=async()=>{const u=gsNorm($("#gsUrl").value);
   if(!u)return err("#gsErr","Ce lien ne convient pas. Il doit commencer par https://docs.google.com/spreadsheets/d/e/ : utilisez « Publier sur le web », pas le lien de partage.");
@@ -967,6 +973,27 @@ $("#gsSave").onclick=async()=>{const u=gsNorm($("#gsUrl").value);
   try{await fdb.doc("identites_pis/_excel").set({url:u,produit:$("#gsProd").value,magId:$("#gsMag").value,majLe:new Date().toISOString(),majPar:ACTOR()});
     if(IDP)IDP._excel={url:u,produit:$("#gsProd").value,magId:$("#gsMag").value,majLe:new Date().toISOString()};
     close_();toast("Liaison enregistrée : première synchronisation…");GS_LAST=0;gsSync(false)}catch(x){err("#gsErr","L'enregistrement n'a pas abouti. Vérifiez votre connexion et réessayez.")}};
+
+/* Correspondance des noms tableau ↔ plateforme (évite les doublons de pisteurs) */
+let GS_D=null;
+const gsMap=()=>(typeof IDP!=="undefined"&&IDP&&IDP._excel&&IDP._excel.map)||{};
+function bigr(v){v=nomKey(v).replace(/ /g,"");const o=[];for(let i=0;i<v.length-1;i++)o.push(v.slice(i,i+2));return o}
+function simil(a,b){const A=bigr(a),B=bigr(b);if(!A.length||!B.length)return 0;const m={};A.forEach(x=>m[x]=(m[x]||0)+1);let n=0;B.forEach(x=>{if(m[x]){n++;m[x]--}});return 2*n/(A.length+B.length)}
+const realPis=()=>PIS.filter(x=>x.source!=="excel").sort((a,b)=>String(a.nom).localeCompare(String(b.nom)));
+function gsMapRender(){const box=$("#gsMapBox");if(!box)return;const map=gsMap(),R=realPis();
+  const names=(GS_D||[]).filter(p=>p.nom&&!/^PISTEUR\s*\d+$/i.test(p.nom)).map(p=>p.nom);
+  const todo=[...new Set(names)].filter(n=>{const k=nomKey(n);return map[k]||!R.some(x=>nomKey(x.nom)===k)});
+  box.hidden=!(gsLink()&&todo.length&&R.length&&can("pis"));if(box.hidden)return;
+  $("#gsMapRows").innerHTML=todo.map((n,i)=>{const k=nomKey(n);let sel=map[k]||"";
+    if(!sel){let best=null,sc=0;R.forEach(x=>{const v=simil(n,x.nom);if(v>sc){sc=v;best=x}});if(best&&sc>=0.55)sel=best.id}
+    return`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0"><span style="min-width:40%"><b>${esc(n)}</b></span><select data-gsk="${esc(k)}" style="flex:1;min-width:180px"><option value="">— Garder comme nouveau pisteur —</option>${R.map(x=>`<option value="${x.id}" ${x.id===sel?"selected":""}>${esc(x.nom)}</option>`).join("")}</select></div>`}).join("")}
+$("#gsMapSave").onclick=async()=>{const L=IDP&&IDP._excel;if(!L)return;const map={...gsMap()};
+  document.querySelectorAll("[data-gsk]").forEach(s=>{if(s.value)map[s.dataset.gsk]=s.value;else delete map[s.dataset.gsk]});
+  try{await fdb.doc("identites_pis/_excel").set({...L,map,majLe:new Date().toISOString(),majPar:ACTOR()});IDP._excel={...L,map};close_();toast("Correspondances enregistrées : mise à jour…");GS_LAST=0;gsSync(true)}
+  catch(x){err("#gsErr","L'enregistrement n'a pas abouti. Vérifiez votre connexion et réessayez.")}};
+async function gsCleanup(P,A){const map=gsMap(),mapped=new Set(Object.keys(map)),gone=new Set(A.map(x=>x.id)),neu=new Set([...P.mvt,...P.liv].map(x=>x.data.pisteurId));
+  const live=pid=>[...ACH,...LIV,...MVT,...SAC].some(x=>x.pisteurId===pid&&!gone.has(x.id));
+  for(const p of PIS.filter(x=>x.source==="excel"&&mapped.has(nomKey(x.nom))&&map[nomKey(x.nom)]!==x.id)){if(neu.has(p.id)||live(p.id))continue;try{await fdb.doc("pisteurs/"+p.id).delete()}catch(e){}}}
 $("#gsNow").onclick=()=>{close_();gsSync(true)};
 $("#gsOff").onclick=async()=>{try{await fdb.doc("identites_pis/_excel").delete();if(IDP)delete IDP._excel;close_();gsStat("");toast("Liaison retirée : les données déjà importées restent")}catch(x){err("#gsErr","La suppression n'a pas abouti.")}};
 
