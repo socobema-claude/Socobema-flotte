@@ -401,6 +401,7 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   </div>
   <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
   <p class="note" id="gsInfo"></p>
+  <p class="note" style="opacity:.6;margin:0">Version 16</p>
   <div id="gsReplBox" hidden style="border:1px solid #c9772b;border-radius:10px;padding:10px 12px;margin:8px 0">
     <label class="chk" style="align-items:flex-start"><input type="checkbox" id="gsRepl"> <span><b>Le tableau contient déjà ces opérations : annuler les saisies faites à la main</b><br><small id="gsReplN"></small></span></label>
   </div>
@@ -953,7 +954,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 $("#bGs").onclick=()=>{if(!guard("pis")||!guard("liv")||!guard("arg"))return;const L=IDP&&IDP._excel||{};
   const prods=actProds();$("#gsProd").innerHTML=prods.map(([k,v])=>`<option value="${k}">${esc(v.nom)}</option>`).join("");$("#gsProd").value=L.produit||(prods.some(([k])=>k==="anacarde")?"anacarde":prods[0]&&prods[0][0]);
   magOpts("#gsMag",L.magId||principal().id);$("#gsUrl").value=L.url||"";$("#gsOff").hidden=!L.url;$("#gsNow").hidden=!L.url;
-  const MAN=gsManual();$("#gsReplBox").hidden=!(can("ann")&&MAN.length);$("#gsRepl").checked=false;
+  const MAN=gsManual();$("#gsReplBox").hidden=!can("ann");$("#gsRepl").checked=false;
   $("#gsReplN").textContent=`${MAN.filter(x=>x._c==="mouvements").length} avance(s) (${F(MAN.filter(x=>x._c==="mouvements").reduce((a,x)=>a+(+x.montant||0),0))}) et ${MAN.filter(x=>x._c==="livraisons").length} livraison(s) (${KG(MAN.filter(x=>x._c==="livraisons").reduce((a,x)=>a+(+x.poids||0),0))}) saisies à la main seront annulées, puis remplacées par celles du tableau. Les achats bord champ, remboursements et commissions ne changent pas. Les annulations restent visibles dans le Journal.`;
   $("#gsInfo").textContent=L.url?"Liaison active depuis le "+dFr((L.majLe||"").slice(0,10))+".":"Aucune liaison pour le moment.";err("#gsErr","");open_("#mGs")};
 function gsManual(){return[...(RAW.livraisons||[]).filter(x=>!x.annule&&x.src!=="excel"),...(RAW.mouvements||[]).filter(x=>!x.annule&&x.src!=="excel"&&x.type==="avance"&&x.statut!=="a_confirmer"&&x.statut!=="refuse")].filter(x=>!locked(x.date))}
