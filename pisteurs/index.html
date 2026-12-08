@@ -190,7 +190,8 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   </section>
 
   <section role="tabpanel" id="t-pis" hidden>
-    <div class="toolbar"><h2>Pisteurs</h2><button class="btn" id="bAddPis">+ Ajouter un pisteur</button></div>
+    <div class="toolbar"><h2>Pisteurs</h2><div class="r"><button class="btn ghost" id="bXlPis" type="button">Importer l'Excel</button><button class="btn" id="bAddPis">+ Ajouter un pisteur</button></div></div>
+    <input type="file" id="xlFile" accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
     <div class="list" id="pisList"></div>
   </section>
 
@@ -389,6 +390,18 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   <div class="mf"><button type="button" class="btn ghost" data-close>Annuler</button><button class="btn" type="submit">Enregistrer</button></div>
 </form>
 
+<div class="modal" id="mXl" hidden aria-label="Importer le fichier Excel">
+  <div class="mh"><h2>Importer le fichier Excel</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
+  <p class="note" id="xlFileName"></p>
+  <div class="f">
+    <div><label for="xlProd">Produit livré</label><select id="xlProd"></select></div>
+    <div><label for="xlMag">Magasin de réception</label><select id="xlMag"></select></div>
+  </div>
+  <div id="xlSum"></div>
+  <p class="note">L'Excel fait foi : une ligne corrigée ou effacée dans l'Excel est annulée ici (et tracée dans le Journal). Ne saisissez plus à la main dans la plateforme les avances et livraisons qui sont dans l'Excel, sinon elles compteront deux fois.</p>
+  <p class="err" id="xlErr" hidden></p>
+  <div class="mf"><button type="button" class="btn ghost" data-close>Annuler</button><button class="btn" type="button" id="xlGo">Importer</button></div>
+</div>
 <div class="modal wide" id="mFiche" hidden aria-label="Fiche du pisteur">
   <div class="mh"><h2 id="fT">Pisteur</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
   <div id="fBody" style="display:flex;flex-direction:column;gap:14px"></div>
@@ -744,7 +757,7 @@ function applyPerms(){const vis=(el,ok)=>{if(el)el.hidden=!ok};
   document.querySelectorAll("[data-pispin]").forEach(b=>vis(b,can("pis")));
   document.querySelectorAll("[data-pconf],[data-prefus],[data-rbgo]").forEach(b=>vis(b,can("arg")));const rf=$("#rbForm");if(rf)rf.hidden=!can("arg");
   document.querySelectorAll("[data-payprod]").forEach(b=>vis(b,can("arg")));document.querySelectorAll("[data-editpis]").forEach(b=>vis(b,can("pis")));
-  document.querySelectorAll("[data-csv]").forEach(b=>vis(b,can("exp")));vis($("#bBackup"),can("exp"));vis($("#bAddPis"),can("pis"));vis($("#bMagReg"),can("reg"));
+  document.querySelectorAll("[data-csv]").forEach(b=>vis(b,can("exp")));vis($("#bBackup"),can("exp"));vis($("#bAddPis"),can("pis"));vis($("#bXlPis"),can("pis")&&can("liv")&&can("arg"));vis($("#bMagReg"),can("reg"));
   const rb=$("#regForm button[type=submit]");rb.disabled=!can("reg");rb.textContent=can("reg")?"Enregistrer":"Lecture seule (réservé au PCA et au Directeur)";
   vis($("#accLocal"),ADMIN());vis(document.querySelector('.tab[data-t="cpt"]'),canCpt());vis($("#accOwn"),ADMIN());vis($("#accImport"),ADMIN());vis($("#accLink"),!!SESSION&&!PIS_ME());
   const r=myRole();$("#meBadge").textContent=db&&SESSION?("Connecté : "+who(ACTOR())+" · "+roleName(r)):"";$("#bLock").hidden=!SESSION;
@@ -824,6 +837,74 @@ $("#impFile").addEventListener("change",async e=>{const f=e.target.files[0];e.ta
         $("#mcCode").innerHTML=codes.map(([n,r,c])=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0"><span>${esc(n)} <small>(${esc(r)})</small></span><b style="font-family:var(--display);letter-spacing:.15em">${c}</b></div>`).join("");
         const t=codes.map(([n,r,c])=>n+" ("+r+") : "+c).join("\n");$("#mcCopy").onclick=()=>copy(t,"Codes copiés");open_("#mCode")}else toast("Import terminé")}
     catch(x){toast(fbErr(x))}})});
+
+/* Import du fichier Excel des pisteurs : l'Excel fait foi.
+   Feuilles « PISTEUR 01 » à « PISTEUR 50 » : nom en C2, lignes 5 à 64 =
+   Date | Sacs | Poids (kg) | Prix (F/kg) | KOR | Argent remis (F).
+   Argent remis → avance au pisteur ; Poids × Prix → livraison au magasin.
+   Chaque ligne reçoit un identifiant tiré de son contenu : réimporter le même fichier
+   ne crée aucun doublon ; une ligne modifiée ou effacée dans l'Excel est annulée ici. */
+const XLSX_URL="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+let XLDATA=null,XLPLAN=null;
+function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((ok,ko)=>{const sc=document.createElement("script");sc.src=XLSX_URL;sc.onload=ok;sc.onerror=()=>ko(new Error("xlsx"));document.head.appendChild(sc)})}
+const nomKey=v=>String(v||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim();
+const hashS=v=>{let h=5381;for(let i=0;i<v.length;i++)h=((h*33)^v.charCodeAt(i))>>>0;return h.toString(36)};
+function xlDate(v){if(v==null||v==="")return"";
+  if(typeof v==="number"&&v>20000&&v<80000)return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10);
+  const m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(String(v).trim());if(m){const y=m[3].length===2?"20"+m[3]:m[3];return y+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0")}
+  const iso=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v).trim());return iso?iso[0]:""}
+const xlNum=v=>typeof v==="number"?v:parseFloat(String(v??"").replace(/[\s  ]/g,"").replace(",","."))||0;
+function parseXl(wb){const out=[];
+  wb.SheetNames.forEach(sn=>{if(!/^\s*PISTEUR\s*\d+\s*$/i.test(sn))return;const ws=wb.Sheets[sn],cell=a=>ws[a]?ws[a].v:null;
+    const nom=String(cell("C2")||"").trim().replace(/\s+/g," ");const rows=[];let last="";
+    for(let r=5;r<=64;r++){const kg=xlNum(cell("C"+r)),remis=xlNum(cell("F"+r));if(!(kg>0)&&!(remis>0))continue;
+      const d=xlDate(cell("A"+r));if(d)last=d;
+      rows.push({r,date:d||last,sacs:Math.max(0,Math.round(xlNum(cell("B"+r)))),kg:r1(kg),prix:Math.round(xlNum(cell("D"+r))),kor:cell("E"+r)==null?"":String(cell("E"+r)).trim().slice(0,10),remis:Math.round(remis)})}
+    let nxt="";for(let i=rows.length-1;i>=0;i--){if(rows[i].date)nxt=rows[i].date;else rows[i].date=nxt}
+    if(nom||rows.length)out.push({sheet:sn.trim(),nom:nom||sn.trim(),rows})});
+  return out}
+function xlPlan(data,produit,magId){
+  const rawL=RAW.livraisons||[],rawM=RAW.mouvements||[],byId=new Map([...rawL,...rawM].map(x=>[x.id,x]));
+  const P={newPis:[],liv:[],mvt:[],keep:0,annul:[],locked:0,noPrix:0,kg:0,val:0,av:0,nPis:0};const wanted=new Set(),pend=new Set();
+  const pr=CFG.prod[produit]||{},com=+pr.com||0,now=new Date().toISOString(),actor=ACTOR();
+  const pick=base=>{for(let n=1;n<50;n++){const id=n===1?base:base+"b"+n,ex=byId.get(id);if(ex&&!ex.annule)return{id,keep:true};if(!ex&&!pend.has(id))return{id,keep:false}}return null};
+  data.forEach(p=>{if(!p.rows.length&&!p.nom)return;P.nPis++;
+    const k=nomKey(p.nom),pis=PIS.find(x=>nomKey(x.nom)===k);let pid;
+    if(pis)pid=pis.id;else{pid="xl_"+(k.toLowerCase().replace(/ /g,"_").slice(0,60)||hashS(p.sheet));if(!P.newPis.some(n=>n.id===pid))P.newPis.push({id:pid,data:{nom:p.nom.slice(0,80),tel:"",piece:"",zone:"",produits:[produit],actif:true,source:"excel"}})}
+    const seen={};
+    p.rows.forEach(r=>{const date=r.date||today(),where=p.sheet+" ligne "+r.r;
+      const one=(kind,sig,mk)=>{seen[sig]=(seen[sig]||0)+1;const c=pick("xl"+kind+"_"+hashS(pid+"|"+sig+"|"+seen[sig]));if(!c)return;wanted.add(c.id);
+        if(c.keep){P.keep++;return}if(locked(date)){P.locked++;return}pend.add(c.id);mk(c.id)};
+      if(r.remis>0)one("a","A|"+date+"|"+r.remis,id=>{P.av+=r.remis;P.mvt.push({id,data:{pisteurId:pid,date,type:"avance",montant:r.remis,mode:"Espèces",ref:"",note:"Fichier Excel",src:"excel",xlLigne:where,saisiLe:now,saisiPar:actor}})});
+      if(r.kg>0){const prix=r.prix||Math.round(+pr.prix||0);if(!prix){P.noPrix++;return}
+        one("l","L|"+date+"|"+r.kg+"|"+prix+"|"+r.sacs+"|"+r.kor,id=>{P.kg+=r.kg;P.val+=Math.round(r.kg*prix);
+          P.liv.push({id,data:{pisteurId:pid,date,produit,magId,magasin:magName(magId),sacType:sacTypes()[0].id,sacs:r.sacs,poids:r.kg,prix,valeur:Math.round(r.kg*prix),comKg:com,commission:Math.round(r.kg*com),qualite:"Bonne",bon:"",note:("Fichier Excel"+(r.kor?" · KOR "+r.kor:"")).slice(0,140),src:"excel",xlLigne:where,saisiLe:now,saisiPar:actor}})})}})});
+  [...rawL,...rawM].forEach(x=>{if(x.src==="excel"&&!x.annule&&!wanted.has(x.id))P.annul.push(x)});
+  return P}
+function xlRender(){if(!XLDATA)return;XLPLAN=xlPlan(XLDATA,$("#xlProd").value,$("#xlMag").value);const P=XLPLAN,ann=P.annul.filter(x=>!locked(x.date));
+  const li=[`<li><b>${P.nPis}</b> pisteur(s) dans le fichier${P.newPis.length?` dont <b>${P.newPis.length}</b> nouveau(x) : ${esc(P.newPis.map(n=>n.data.nom).join(", "))}`:""}</li>`,
+    `<li>Avances à ajouter : <b>${P.mvt.length}</b> (${F(P.av)})</li>`,`<li>Livraisons à ajouter : <b>${P.liv.length}</b> (${KG(P.kg)}, ${F(P.val)})</li>`,
+    `<li>Lignes déjà à jour : <b>${P.keep}</b></li>`];
+  if(ann.length)li.push(`<li>Lignes retirées ou corrigées dans l'Excel, à annuler ici : <b>${ann.length}</b>${can("ann")?"":" (votre rôle ne permet pas d'annuler : demandez au PCA ou au directeur de refaire l'import)"}</li>`);
+  if(P.locked)li.push(`<li>${P.locked} ligne(s) ignorée(s) : période clôturée</li>`);
+  if(P.noPrix)li.push(`<li>${P.noPrix} livraison(s) ignorée(s) : pas de prix dans l'Excel ni dans « Produits et prix »</li>`);
+  $("#xlSum").innerHTML=`<ul style="margin:8px 0;padding-left:20px;line-height:1.7">${li.join("")}</ul>`;
+  const rien=!P.newPis.length&&!P.mvt.length&&!P.liv.length&&!(ann.length&&can("ann"));$("#xlGo").disabled=rien;$("#xlGo").textContent=rien?"Tout est déjà à jour":"Importer"}
+$("#bXlPis").onclick=()=>{if(!guard("pis")||!guard("liv")||!guard("arg"))return;$("#xlFile").click()};
+$("#xlFile").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{toast("Lecture du fichier…");await loadXlsx();const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});XLDATA=parseXl(wb)}catch(x){XLDATA=null;return toast(x&&x.message==="xlsx"?"Pas de connexion : impossible de lire l'Excel. Réessayez.":"Fichier illisible. Choisissez le fichier Excel des pisteurs (.xlsx).")}
+  if(!XLDATA.length)return toast("Aucune feuille « PISTEUR » trouvée dans ce fichier.");
+  const prods=actProds();$("#xlProd").innerHTML=prods.map(([k,v])=>`<option value="${k}">${esc(v.nom)}</option>`).join("");
+  if(prods.some(([k])=>k==="anacarde"))$("#xlProd").value="anacarde";
+  magOpts("#xlMag",principal().id);$("#xlFileName").textContent="Fichier : "+f.name;err("#xlErr","");xlRender();open_("#mXl")});
+$("#xlProd").addEventListener("change",xlRender);$("#xlMag").addEventListener("change",xlRender);
+$("#xlGo").onclick=async()=>{if(needDb("#xlErr")||!XLPLAN)return;const P=XLPLAN,b=$("#xlGo");b.disabled=true;b.textContent="Import en cours…";
+  try{const W=[...P.newPis.map(n=>["pisteurs/"+n.id,n.data]),...P.mvt.map(m=>["mouvements/"+m.id,m.data]),...P.liv.map(l=>["livraisons/"+l.id,l.data])];
+    for(let i=0;i<W.length;i+=400){const bt=fdb.batch();W.slice(i,i+400).forEach(([pa,v])=>bt.set(fdb.doc(pa),v));await bt.commit()}
+    let nA=0;if(can("ann")){const A=P.annul.filter(x=>!locked(x.date)),t=new Date().toISOString();
+      for(let i=0;i<A.length;i+=400){const bt=fdb.batch();A.slice(i,i+400).forEach(x=>bt.update(fdb.doc(x._c+"/"+x.id),{annule:true,motifAnnul:"Ligne retirée ou corrigée dans le fichier Excel",annuleLe:t,annulePar:ACTOR()}));await bt.commit();nA+=Math.min(400,A.length-i)}}
+    close_();XLDATA=null;XLPLAN=null;toast(`Import terminé : ${P.mvt.length} avance(s), ${P.liv.length} livraison(s)${nA?", "+nA+" annulée(s)":""}`)}
+  catch(x){err("#xlErr","L'import n'a pas abouti ("+((x&&x.code)||"erreur")+"). Vérifiez votre connexion et réessayez : rien ne sera compté deux fois.");b.disabled=false;b.textContent="Importer"}};
 
 /* Remboursements selon le poids rendu */
 function detailRendu(pid){const by={};LIV.filter(x=>x.pisteurId===pid).forEach(x=>{const o=by[x.produit]=by[x.produit]||{kg:0,v:0};o.kg+=+x.poids||0;o.v+=+x.valeur||0});return by}
