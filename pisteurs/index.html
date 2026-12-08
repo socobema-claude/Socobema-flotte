@@ -401,7 +401,7 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   </div>
   <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
   <p class="note" id="gsInfo"></p>
-  <p class="note" style="opacity:.6;margin:0">Version 17</p>
+  <p class="note" style="opacity:.6;margin:0">Version 18</p>
   <div id="gsMapBox" hidden style="border:1px solid #6b8f5e;border-radius:10px;padding:10px 12px;margin:8px 0">
     <b>Correspondance des noms</b>
     <p class="note" style="margin:4px 0 8px">Ces noms du tableau ne sont pas écrits comme sur la plateforme. Choisissez le pisteur de la plateforme qui correspond : ses opérations seront rattachées à lui, et le doublon créé depuis le tableau sera supprimé.</p>
@@ -881,7 +881,7 @@ const xlNum=v=>typeof v==="number"?v:parseFloat(String(v??"").replace(/[\s  ]
 function parseXl(wb){const out=[];
   wb.SheetNames.forEach(sn=>{if(!/^\s*PISTEUR\s*\d+\s*$/i.test(sn))return;const ws=wb.Sheets[sn],cell=a=>ws[a]?ws[a].v:null;
     const nom=String(cell("C2")||"").trim().replace(/\s+/g," ");const rows=[];let last="";
-    for(let r=5;r<=64;r++){const kg=xlNum(cell("C"+r)),remis=xlNum(cell("F"+r));if(!(kg>0)&&!(remis>0))continue;
+    for(let r=5;r<=64;r++){const kg=xlNum(cell("C"+r)),remis=xlNum(cell("F"+r));if(!(kg>0)&&!remis)continue;
       const d=xlDate(cell("A"+r));if(d)last=d;
       rows.push({r,date:d||last,sacs:Math.max(0,Math.round(xlNum(cell("B"+r)))),kg:r1(kg),prix:Math.round(xlNum(cell("D"+r))),kor:cell("E"+r)==null?"":String(cell("E"+r)).trim().slice(0,10),remis:Math.round(remis)})}
     let nxt="";for(let i=rows.length-1;i>=0;i--){if(rows[i].date)nxt=rows[i].date;else rows[i].date=nxt}
@@ -899,6 +899,7 @@ function xlPlan(data,produit,magId){
     p.rows.forEach(r=>{const date=r.date||today(),where=p.sheet+" ligne "+r.r;
       const one=(kind,sig,mk)=>{seen[sig]=(seen[sig]||0)+1;const c=pick("xl"+kind+"_"+hashS(pid+"|"+sig+"|"+seen[sig]));if(!c)return;wanted.add(c.id);
         if(c.keep){P.keep++;return}if(locked(date)){P.locked++;return}pend.add(c.id);mk(c.id)};
+      if(r.remis<0)one("r","R|"+date+"|"+(-r.remis),id=>{P.mvt.push({id,data:{pisteurId:pid,date,type:"remb",montant:-r.remis,mode:"Espèces",ref:"",note:"Fichier Excel (argent restitué)",src:"excel",xlLigne:where,saisiLe:now,saisiPar:actor}})});
       if(r.remis>0)one("a","A|"+date+"|"+r.remis,id=>{P.av+=r.remis;P.mvt.push({id,data:{pisteurId:pid,date,type:"avance",montant:r.remis,mode:"Espèces",ref:"",note:"Fichier Excel",src:"excel",xlLigne:where,saisiLe:now,saisiPar:actor}})});
       if(r.kg>0){const prix=r.prix||Math.round(+pr.prix||0);if(!prix){P.noPrix++;return}
         one("l","L|"+date+"|"+r.kg+"|"+prix+"|"+r.sacs+"|"+r.kor,id=>{P.kg+=r.kg;P.val+=Math.round(r.kg*prix);
