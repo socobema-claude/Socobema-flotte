@@ -401,7 +401,7 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   </div>
   <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
   <p class="note" id="gsInfo"></p>
-  <p class="note" style="opacity:.6;margin:0">Version 18</p>
+  <p class="note" style="opacity:.6;margin:0">Version 19</p>
   <div id="gsMapBox" hidden style="border:1px solid #6b8f5e;border-radius:10px;padding:10px 12px;margin:8px 0">
     <b>Correspondance des noms</b>
     <p class="note" style="margin:4px 0 8px">Ces noms du tableau ne sont pas écrits comme sur la plateforme. Choisissez le pisteur de la plateforme qui correspond : ses opérations seront rattachées à lui, et le doublon créé depuis le tableau sera supprimé.</p>
@@ -889,9 +889,12 @@ function parseXl(wb){const out=[];
   return out}
 function xlPlan(data,produit,magId){
   const rawL=RAW.livraisons||[],rawM=RAW.mouvements||[],byId=new Map([...rawL,...rawM].map(x=>[x.id,x]));
-  const P={newPis:[],liv:[],mvt:[],keep:0,annul:[],locked:0,noPrix:0,kg:0,val:0,av:0,nPis:0};const wanted=new Set(),pend=new Set();
+  const P={newPis:[],liv:[],mvt:[],keep:0,annul:[],locked:0,noPrix:0,kg:0,val:0,av:0,nPis:0,prodFix:new Set()};const wanted=new Set(),pend=new Set();
   const pr=CFG.prod[produit]||{},com=+pr.com||0,now=new Date().toISOString(),actor=ACTOR();
-  const pick=base=>{for(let n=1;n<50;n++){const id=n===1?base:base+"b"+n,ex=byId.get(id);if(ex&&!ex.annule)return{id,keep:true};if(!ex&&!pend.has(id))return{id,keep:false}}return null};
+  const pick=base=>{for(let n=1;n<50;n++){const id=n===1?base:base+"b"+n,ex=byId.get(id);
+    /* Livraison importée avec un autre produit (ex. anacarde au lieu de cacao) : elle sera annulée et refaite avec le bon produit */
+    if(ex&&!ex.annule&&ex._c==="livraisons"&&ex.produit!==produit){P.prodFix.add(id);continue}
+    if(ex&&!ex.annule)return{id,keep:true};if(!ex&&!pend.has(id))return{id,keep:false}}return null};
   data.forEach(p=>{if(!p.rows.length&&!p.nom)return;P.nPis++;
     const k=nomKey(p.nom),mp=gsMap()[k],pis=(mp&&PIS.find(x=>x.id===mp))||PIS.find(x=>nomKey(x.nom)===k&&x.source!=="excel")||PIS.find(x=>nomKey(x.nom)===k);let pid;
     if(pis)pid=pis.id;else{pid="xl_"+(k.toLowerCase().replace(/ /g,"_").slice(0,60)||hashS(p.sheet));if(!P.newPis.some(n=>n.id===pid))P.newPis.push({id:pid,data:{nom:p.nom.slice(0,80),tel:"",piece:"",zone:"",produits:[produit],actif:true,source:"excel"}})}
@@ -926,7 +929,7 @@ $("#xlProd").addEventListener("change",xlRender);$("#xlMag").addEventListener("c
 async function xlCommit(P,A){const W=[...P.newPis.map(n=>["pisteurs/"+n.id,n.data]),...P.mvt.map(m=>["mouvements/"+m.id,m.data]),...P.liv.map(l=>["livraisons/"+l.id,l.data])];
   for(let i=0;i<W.length;i+=400){const bt=fdb.batch();W.slice(i,i+400).forEach(([pa,v])=>bt.set(fdb.doc(pa),v));await bt.commit()}
   let nA=0;if(can("ann")&&A.length){const t=new Date().toISOString();
-    for(let i=0;i<A.length;i+=400){const bt=fdb.batch(),part=A.slice(i,i+400);part.forEach(x=>bt.update(fdb.doc(x._c+"/"+x.id),{annule:true,motifAnnul:"Ligne retirée ou corrigée dans le tableau des pisteurs",annuleLe:t,annulePar:ACTOR()}));await bt.commit();nA+=part.length}}
+    for(let i=0;i<A.length;i+=400){const bt=fdb.batch(),part=A.slice(i,i+400);part.forEach(x=>bt.update(fdb.doc(x._c+"/"+x.id),{annule:true,motifAnnul:P.prodFix&&P.prodFix.has(x.id)?"Produit corrigé ("+pName(x.produit)+" → bon produit de la liaison Google Sheets)":"Ligne retirée ou corrigée dans le tableau des pisteurs",annuleLe:t,annulePar:ACTOR()}));await bt.commit();nA+=part.length}}
   return nA}
 $("#xlGo").onclick=async()=>{if(needDb("#xlErr")||!XLPLAN)return;const P=XLPLAN,b=$("#xlGo");b.disabled=true;b.textContent="Import en cours…";
   try{const nA=await xlCommit(P,P.annul.filter(x=>!locked(x.date)));
@@ -947,10 +950,12 @@ async function gsSync(force){const L=gsLink();if(!L||GS_BUSY||!gsCan())return;
   GS_BUSY=true;GS_LAST=Date.now();gsStat("Lecture du tableau Google Sheets…");
   try{await loadXlsx();const url=L.url+(L.url.includes("?")?"&":"?")+"t="+Date.now();const res=await fetch(url,{cache:"no-store"});if(!res.ok)throw new Error("http"+res.status);
     const D=parseXl(XLSX.read(await res.arrayBuffer(),{type:"array"}));GS_D=D;if(!D.length)throw new Error("vide");
-    const P=xlPlan(D,L.produit||"anacarde",L.magId||principal().id);
+    const P=xlPlan(D,L.produit||"cacao",L.magId||principal().id);
     const exN=[...RAW.livraisons,...RAW.mouvements].filter(x=>x.src==="excel"&&!x.annule).length;
     let A=can("ann")?P.annul.filter(x=>!locked(x.date)):[],held=0;
-    if(!force&&A.length>Math.max(5,exN*0.3)){held=A.length;A=[]}
+    const AF=A.filter(x=>P.prodFix.has(x.id)),AO=A.filter(x=>!P.prodFix.has(x.id));
+    if(!can("ann")&&P.prodFix.size)P.liv=[];   /* seul un agent qui peut annuler corrige le produit, pour ne rien compter deux fois */
+    if(!force&&AO.length>Math.max(5,exN*0.3)){held=AO.length;A=AF}
     const nA=await xlCommit(P,A),nN=P.mvt.length+P.liv.length;await gsCleanup(P,A);
     gsStat(`Google Sheets : synchronisé à ${hm()}`+(nN||nA?` · ${P.mvt.length} avance(s) et ${P.liv.length} livraison(s) ajoutées${nA?", "+nA+" annulée(s)":""}`:" · tout est à jour")+(held?` · ${held} ligne(s) disparues d'un coup du tableau : vérifiez-le, puis « Synchroniser maintenant » pour confirmer leur annulation.`:""));
     if(force)toast(nN||nA?"Synchronisation terminée":"Tout est déjà à jour")}
@@ -959,7 +964,7 @@ async function gsSync(force){const L=gsLink();if(!L||GS_BUSY||!gsCan())return;
 setInterval(()=>{if(document.visibilityState==="visible"&&gsLink()&&Date.now()-GS_LAST>5*60e3)gsSync(false)},15e3);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&gsLink()&&Date.now()-GS_LAST>60e3)gsSync(false)});
 $("#bGs").onclick=()=>{if(!guard("pis")||!guard("liv")||!guard("arg"))return;const L=IDP&&IDP._excel||{};
-  const prods=actProds();$("#gsProd").innerHTML=prods.map(([k,v])=>`<option value="${k}">${esc(v.nom)}</option>`).join("");$("#gsProd").value=L.produit||(prods.some(([k])=>k==="anacarde")?"anacarde":prods[0]&&prods[0][0]);
+  const prods=actProds();$("#gsProd").innerHTML=prods.map(([k,v])=>`<option value="${k}">${esc(v.nom)}</option>`).join("");$("#gsProd").value=L.produit||(prods.some(([k])=>k==="cacao")?"cacao":prods[0]&&prods[0][0]);
   magOpts("#gsMag",L.magId||principal().id);$("#gsUrl").value=L.url||"";$("#gsOff").hidden=!L.url;$("#gsNow").hidden=!L.url;
   const MAN=gsManual();$("#gsReplBox").hidden=!can("ann");$("#gsRepl").checked=false;
   $("#gsReplN").textContent=`${MAN.filter(x=>x._c==="mouvements").length} avance(s) (${F(MAN.filter(x=>x._c==="mouvements").reduce((a,x)=>a+(+x.montant||0),0))}) et ${MAN.filter(x=>x._c==="livraisons").length} livraison(s) (${KG(MAN.filter(x=>x._c==="livraisons").reduce((a,x)=>a+(+x.poids||0),0))}) saisies à la main seront annulées, puis remplacées par celles du tableau. Les achats bord champ, remboursements et commissions ne changent pas. Les annulations restent visibles dans le Journal.`;
