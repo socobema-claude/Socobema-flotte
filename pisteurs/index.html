@@ -400,8 +400,9 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
     <div><label for="gsMag">Magasin de réception</label><select id="gsMag"></select></div>
   </div>
   <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
+  <p class="note">Pour voir dans le Journal qui a saisi chaque ligne : dans chaque feuille « PISTEUR », écrivez <b>Saisi par</b> en ligne 4 d'une colonne libre (G ou après), puis le nom de la personne sur chaque ligne saisie.</p>
   <p class="note" id="gsInfo"></p>
-  <p class="note" style="opacity:.6;margin:0">Version 19</p>
+  <p class="note" style="opacity:.6;margin:0">Version 20</p>
   <div id="gsMapBox" hidden style="border:1px solid #6b8f5e;border-radius:10px;padding:10px 12px;margin:8px 0">
     <b>Correspondance des noms</b>
     <p class="note" style="margin:4px 0 8px">Ces noms du tableau ne sont pas écrits comme sur la plateforme. Choisissez le pisteur de la plateforme qui correspond : ses opérations seront rattachées à lui, et le doublon créé depuis le tableau sera supprimé.</p>
@@ -881,9 +882,11 @@ const xlNum=v=>typeof v==="number"?v:parseFloat(String(v??"").replace(/[\s  ]
 function parseXl(wb){const out=[];
   wb.SheetNames.forEach(sn=>{if(!/^\s*PISTEUR\s*\d+\s*$/i.test(sn))return;const ws=wb.Sheets[sn],cell=a=>ws[a]?ws[a].v:null;
     const nom=String(cell("C2")||"").trim().replace(/\s+/g," ");const rows=[];let last="";
+    /* Colonne « Saisi par » : cherchée dans les lignes 1 à 4, colonnes G à Z (titre contenant « saisi ») */
+    let colS=null;for(let rr=1;rr<=4&&!colS;rr++)for(let cc=6;cc<26;cc++){const a=XLSX.utils.encode_cell({r:rr-1,c:cc});if(/saisi|agent|op[ée]rateur/i.test(String(cell(a)||""))){colS=XLSX.utils.encode_col(cc);break}}
     for(let r=5;r<=64;r++){const kg=xlNum(cell("C"+r)),remis=xlNum(cell("F"+r));if(!(kg>0)&&!remis)continue;
       const d=xlDate(cell("A"+r));if(d)last=d;
-      rows.push({r,date:d||last,sacs:Math.max(0,Math.round(xlNum(cell("B"+r)))),kg:r1(kg),prix:Math.round(xlNum(cell("D"+r))),kor:cell("E"+r)==null?"":String(cell("E"+r)).trim().slice(0,10),remis:Math.round(remis)})}
+      rows.push({r,date:d||last,sacs:Math.max(0,Math.round(xlNum(cell("B"+r)))),kg:r1(kg),prix:Math.round(xlNum(cell("D"+r))),kor:cell("E"+r)==null?"":String(cell("E"+r)).trim().slice(0,10),remis:Math.round(remis),saisi:colS&&cell(colS+r)!=null?String(cell(colS+r)).trim().replace(/\s+/g," ").slice(0,60):""})}
     let nxt="";for(let i=rows.length-1;i>=0;i--){if(rows[i].date)nxt=rows[i].date;else rows[i].date=nxt}
     if(nom||rows.length)out.push({sheet:sn.trim(),nom:nom||sn.trim(),rows})});
   return out}
@@ -902,11 +905,11 @@ function xlPlan(data,produit,magId){
     p.rows.forEach(r=>{const date=r.date||today(),where=p.sheet+" ligne "+r.r;
       const one=(kind,sig,mk)=>{seen[sig]=(seen[sig]||0)+1;const c=pick("xl"+kind+"_"+hashS(pid+"|"+sig+"|"+seen[sig]));if(!c)return;wanted.add(c.id);
         if(c.keep){P.keep++;return}if(locked(date)){P.locked++;return}pend.add(c.id);mk(c.id)};
-      if(r.remis<0)one("r","R|"+date+"|"+(-r.remis),id=>{P.mvt.push({id,data:{pisteurId:pid,date,type:"remb",montant:-r.remis,mode:"Espèces",ref:"",note:"Fichier Excel (argent restitué)",src:"excel",xlLigne:where,saisiLe:now,saisiPar:actor}})});
-      if(r.remis>0)one("a","A|"+date+"|"+r.remis,id=>{P.av+=r.remis;P.mvt.push({id,data:{pisteurId:pid,date,type:"avance",montant:r.remis,mode:"Espèces",ref:"",note:"Fichier Excel",src:"excel",xlLigne:where,saisiLe:now,saisiPar:actor}})});
+      if(r.remis<0)one("r","R|"+date+"|"+(-r.remis),id=>{P.mvt.push({id,data:{pisteurId:pid,date,type:"remb",montant:-r.remis,mode:"Espèces",ref:"",note:"Fichier Excel (argent restitué)",src:"excel",xlLigne:where,xlSaisi:r.saisi||"",saisiLe:now,saisiPar:actor}})});
+      if(r.remis>0)one("a","A|"+date+"|"+r.remis,id=>{P.av+=r.remis;P.mvt.push({id,data:{pisteurId:pid,date,type:"avance",montant:r.remis,mode:"Espèces",ref:"",note:"Fichier Excel",src:"excel",xlLigne:where,xlSaisi:r.saisi||"",saisiLe:now,saisiPar:actor}})});
       if(r.kg>0){const prix=r.prix||Math.round(+pr.prix||0);if(!prix){P.noPrix++;return}
         one("l","L|"+date+"|"+r.kg+"|"+prix+"|"+r.sacs+"|"+r.kor,id=>{P.kg+=r.kg;P.val+=Math.round(r.kg*prix);
-          P.liv.push({id,data:{pisteurId:pid,date,produit,magId,magasin:magName(magId),sacType:sacTypes()[0].id,sacs:r.sacs,poids:r.kg,prix,valeur:Math.round(r.kg*prix),comKg:com,commission:Math.round(r.kg*com),qualite:"Bonne",bon:"",note:("Fichier Excel"+(r.kor?" · KOR "+r.kor:"")).slice(0,140),src:"excel",xlLigne:where,saisiLe:now,saisiPar:actor}})})}})});
+          P.liv.push({id,data:{pisteurId:pid,date,produit,magId,magasin:magName(magId),sacType:sacTypes()[0].id,sacs:r.sacs,poids:r.kg,prix,valeur:Math.round(r.kg*prix),comKg:com,commission:Math.round(r.kg*com),qualite:"Bonne",bon:"",note:("Fichier Excel"+(r.kor?" · KOR "+r.kor:"")).slice(0,140),src:"excel",xlLigne:where,xlSaisi:r.saisi||"",saisiLe:now,saisiPar:actor}})})}})});
   [...rawL,...rawM].forEach(x=>{if(x.src==="excel"&&!x.annule&&!wanted.has(x.id))P.annul.push(x)});
   return P}
 function xlRender(){if(!XLDATA)return;XLPLAN=xlPlan(XLDATA,$("#xlProd").value,$("#xlMag").value);const P=XLPLAN,ann=P.annul.filter(x=>!locked(x.date));
@@ -958,7 +961,7 @@ async function gsSync(force){const L=gsLink();if(!L||GS_BUSY||!gsCan())return;
     if(!force&&AO.length>Math.max(5,exN*0.3)){held=AO.length;A=AF}
     const nA=await xlCommit(P,A),nN=P.mvt.length+P.liv.length;await gsCleanup(P,A);
     gsStat(`Google Sheets : synchronisé à ${hm()}`+(nN||nA?` · ${P.mvt.length} avance(s) et ${P.liv.length} livraison(s) ajoutées${nA?", "+nA+" annulée(s)":""}`:" · tout est à jour")+(held?` · ${held} ligne(s) disparues d'un coup du tableau : vérifiez-le, puis « Synchroniser maintenant » pour confirmer leur annulation.`:""));
-    if(force)toast(nN||nA?"Synchronisation terminée":"Tout est déjà à jour")}
+    renderJournal();if(force)toast(nN||nA?"Synchronisation terminée":"Tout est déjà à jour")}
   catch(x){const m=x&&x.message||"";gsStat(`Google Sheets : échec à ${hm()} — `+(m==="xlsx"||m==="Failed to fetch"?"pas de connexion internet.":m==="vide"?"aucune feuille « PISTEUR » dans le tableau publié.":/^http/.test(m)?"lien introuvable. Vérifiez que le tableau est toujours publié sur le web.":"enregistrement refusé ("+((x&&x.code)||m||"erreur")+"). Nouvel essai dans 5 minutes."));if(force)toast("La synchronisation n'a pas abouti")}
   finally{GS_BUSY=false}}
 setInterval(()=>{if(document.visibilityState==="visible"&&gsLink()&&Date.now()-GS_LAST>5*60e3)gsSync(false)},15e3);
@@ -1131,9 +1134,12 @@ function opLabel(o){const p=pisById(o.pisteurId);const pn=p?p.nom:"";
   if(o._c==="mouvements")return`${TYP[o.type]} · ${pn} · ${F(o.montant)}`;
   if(o._c==="transferts")return`Transfert · ${magName(o.de)} → ${magName(o.vers)} · ${pName(o.produit)} ${KG(o.poidsEnvoye)}`;
   return`Sacs ${o.mvt==="remis"?"remis":"rendus"} · ${pn} · ${nf(o.nombre)} ${sacName(o.sacType)}`}
+/* Nom de la personne qui a saisi la ligne dans Google Sheets (colonne « Saisi par ») */
+function xlWho(o){if(o.xlSaisi)return o.xlSaisi;const D=GS_D||XLDATA;if(!D||!o.xlLigne)return"";
+  const m=/^(.*) ligne (\d+)$/.exec(o.xlLigne);if(!m)return"";const sh=D.find(x=>x.sheet===m[1]);const r=sh&&sh.rows.find(x=>x.r===+m[2]);return r&&r.saisi||""}
 function renderJournal(){const el=$("#jrTable");if(!el)return;
   const ops=[...ALLOPS].sort((a,b)=>(b.annuleLe||b.saisiLe||"").localeCompare(a.annuleLe||a.saisiLe||"")).slice(0,200);
-  el.innerHTML=tbl(ops.map(o=>`<tr><td>${o.saisiLe?dFr(o.saisiLe.slice(0,10))+" "+o.saisiLe.slice(11,16):"—"}</td><td>${dFr(o.date)}</td><td>${esc(opLabel(o))}</td><td>${esc(who(o.saisiPar))}</td>
+  el.innerHTML=tbl(ops.map(o=>`<tr><td>${o.saisiLe?dFr(o.saisiLe.slice(0,10))+" "+o.saisiLe.slice(11,16):"—"}</td><td>${dFr(o.date)}</td><td>${esc(opLabel(o))}</td><td>${o.src==="excel"?(()=>{const n=xlWho(o);return n?`<b>${esc(n)}</b><br><small>via Google Sheets</small>`:`<small>Google Sheets · nom non indiqué</small>`})():esc(who(o.saisiPar))}</td>
     <td>${o.annule?`<span class="pill p-ko">Annulé</span><br><small>${esc(o.motifAnnul||"")} · ${esc(who(o.annulePar))} · ${dFr((o.annuleLe||"").slice(0,10))}</small>`:'<span class="pill p-ok">Valide</span>'}</td>
     <td>${o.annule||locked(o.date)?"":`<button class="btn ghost sm" data-del="${o._c}|${o.id}">Annuler</button>`}</td></tr>`),
    `<th>Saisi le</th><th>Date</th><th>Opération</th><th>Saisi par</th><th>État</th><th></th>`,"Chaque opération saisie apparaîtra ici, avec la personne qui l'a enregistrée.");
