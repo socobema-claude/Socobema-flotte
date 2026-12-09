@@ -402,7 +402,7 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
   <p class="note">Pour voir dans le Journal qui a saisi chaque ligne : dans chaque feuille « PISTEUR », écrivez <b>Saisi par</b> en ligne 4 d'une colonne libre (G ou après), puis le nom de la personne sur chaque ligne saisie.</p>
   <p class="note" id="gsInfo"></p>
-  <p class="note" style="opacity:.6;margin:0">Version 20</p>
+  <p class="note" style="opacity:.6;margin:0">Version 21</p>
   <div id="gsMapBox" hidden style="border:1px solid #6b8f5e;border-radius:10px;padding:10px 12px;margin:8px 0">
     <b>Correspondance des noms</b>
     <p class="note" style="margin:4px 0 8px">Ces noms du tableau ne sont pas écrits comme sur la plateforme. Choisissez le pisteur de la plateforme qui correspond : ses opérations seront rattachées à lui, et le doublon créé depuis le tableau sera supprimé.</p>
@@ -882,17 +882,19 @@ const xlNum=v=>typeof v==="number"?v:parseFloat(String(v??"").replace(/[\s  ]
 function parseXl(wb){const out=[];
   wb.SheetNames.forEach(sn=>{if(!/^\s*PISTEUR\s*\d+\s*$/i.test(sn))return;const ws=wb.Sheets[sn],cell=a=>ws[a]?ws[a].v:null;
     const nom=String(cell("C2")||"").trim().replace(/\s+/g," ");const rows=[];let last="";
+    /* Téléphone du pisteur : cellule à droite d'un libellé « Téléphone » / « Tél » dans les lignes 1 à 3 */
+    let tel="";for(let rr=1;rr<=3&&!tel;rr++)for(let cc=0;cc<12;cc++){const a=XLSX.utils.encode_cell({r:rr-1,c:cc});if(/^\s*t[ée]l(\.|[ée]phone)?\s*:?\s*$/i.test(String(cell(a)||""))){for(let c2=cc+1;c2<cc+4;c2++){const v=cell(XLSX.utils.encode_cell({r:rr-1,c:c2}));if(v!=null&&String(v).trim()){tel=String(v).replace(/[^\d+ ]/g,"").replace(/\s+/g," ").trim().slice(0,30);break}}break}}
     /* Colonne « Saisi par » : cherchée dans les lignes 1 à 4, colonnes G à Z (titre contenant « saisi ») */
     let colS=null;for(let rr=1;rr<=4&&!colS;rr++)for(let cc=6;cc<26;cc++){const a=XLSX.utils.encode_cell({r:rr-1,c:cc});if(/saisi|agent|op[ée]rateur/i.test(String(cell(a)||""))){colS=XLSX.utils.encode_col(cc);break}}
     for(let r=5;r<=64;r++){const kg=xlNum(cell("C"+r)),remis=xlNum(cell("F"+r));if(!(kg>0)&&!remis)continue;
       const d=xlDate(cell("A"+r));if(d)last=d;
       rows.push({r,date:d||last,sacs:Math.max(0,Math.round(xlNum(cell("B"+r)))),kg:r1(kg),prix:Math.round(xlNum(cell("D"+r))),kor:cell("E"+r)==null?"":String(cell("E"+r)).trim().slice(0,10),remis:Math.round(remis),saisi:colS&&cell(colS+r)!=null?String(cell(colS+r)).trim().replace(/\s+/g," ").slice(0,60):""})}
     let nxt="";for(let i=rows.length-1;i>=0;i--){if(rows[i].date)nxt=rows[i].date;else rows[i].date=nxt}
-    if(nom||rows.length)out.push({sheet:sn.trim(),nom:nom||sn.trim(),rows})});
+    if(nom||rows.length)out.push({sheet:sn.trim(),nom:nom||sn.trim(),tel,rows})});
   return out}
 function xlPlan(data,produit,magId){
   const rawL=RAW.livraisons||[],rawM=RAW.mouvements||[],byId=new Map([...rawL,...rawM].map(x=>[x.id,x]));
-  const P={newPis:[],liv:[],mvt:[],keep:0,annul:[],locked:0,noPrix:0,kg:0,val:0,av:0,nPis:0,prodFix:new Set()};const wanted=new Set(),pend=new Set();
+  const P={telUpd:[],newPis:[],liv:[],mvt:[],keep:0,annul:[],locked:0,noPrix:0,kg:0,val:0,av:0,nPis:0,prodFix:new Set()};const wanted=new Set(),pend=new Set();
   const pr=CFG.prod[produit]||{},com=+pr.com||0,now=new Date().toISOString(),actor=ACTOR();
   const pick=base=>{for(let n=1;n<50;n++){const id=n===1?base:base+"b"+n,ex=byId.get(id);
     /* Livraison importée avec un autre produit (ex. anacarde au lieu de cacao) : elle sera annulée et refaite avec le bon produit */
@@ -900,7 +902,8 @@ function xlPlan(data,produit,magId){
     if(ex&&!ex.annule)return{id,keep:true};if(!ex&&!pend.has(id))return{id,keep:false}}return null};
   data.forEach(p=>{if(!p.rows.length&&!p.nom)return;P.nPis++;
     const k=nomKey(p.nom),mp=gsMap()[k],pis=(mp&&PIS.find(x=>x.id===mp))||PIS.find(x=>nomKey(x.nom)===k&&x.source!=="excel")||PIS.find(x=>nomKey(x.nom)===k);let pid;
-    if(pis)pid=pis.id;else{pid="xl_"+(k.toLowerCase().replace(/ /g,"_").slice(0,60)||hashS(p.sheet));if(!P.newPis.some(n=>n.id===pid))P.newPis.push({id:pid,data:{nom:p.nom.slice(0,80),tel:"",piece:"",zone:"",produits:[produit],actif:true,source:"excel"}})}
+    if(pis){pid=pis.id;if(p.tel&&!String(pis.tel||"").trim()&&!P.telUpd.some(t=>t.id===pid))P.telUpd.push({id:pid,tel:p.tel})}
+    else{pid="xl_"+(k.toLowerCase().replace(/ /g,"_").slice(0,60)||hashS(p.sheet));if(!P.newPis.some(n=>n.id===pid))P.newPis.push({id:pid,data:{nom:p.nom.slice(0,80),tel:p.tel||"",piece:"",zone:"",produits:[produit],actif:true,source:"excel"}})}
     const seen={};
     p.rows.forEach(r=>{const date=r.date||today(),where=p.sheet+" ligne "+r.r;
       const one=(kind,sig,mk)=>{seen[sig]=(seen[sig]||0)+1;const c=pick("xl"+kind+"_"+hashS(pid+"|"+sig+"|"+seen[sig]));if(!c)return;wanted.add(c.id);
@@ -931,6 +934,8 @@ $("#xlFile").addEventListener("change",async e=>{const f=e.target.files[0];e.tar
 $("#xlProd").addEventListener("change",xlRender);$("#xlMag").addEventListener("change",xlRender);
 async function xlCommit(P,A){const W=[...P.newPis.map(n=>["pisteurs/"+n.id,n.data]),...P.mvt.map(m=>["mouvements/"+m.id,m.data]),...P.liv.map(l=>["livraisons/"+l.id,l.data])];
   for(let i=0;i<W.length;i+=400){const bt=fdb.batch();W.slice(i,i+400).forEach(([pa,v])=>bt.set(fdb.doc(pa),v));await bt.commit()}
+  /* Téléphones lus dans le tableau : complétés seulement quand la fiche du pisteur n'en a pas encore */
+  if(P.telUpd&&P.telUpd.length&&can("pis")){try{const bt=fdb.batch();P.telUpd.slice(0,400).forEach(t=>bt.update(fdb.doc("pisteurs/"+t.id),{tel:t.tel}));await bt.commit()}catch(x){console.warn("tel",x)}}
   let nA=0;if(can("ann")&&A.length){const t=new Date().toISOString();
     for(let i=0;i<A.length;i+=400){const bt=fdb.batch(),part=A.slice(i,i+400);part.forEach(x=>bt.update(fdb.doc(x._c+"/"+x.id),{annule:true,motifAnnul:P.prodFix&&P.prodFix.has(x.id)?"Produit corrigé ("+pName(x.produit)+" → bon produit de la liaison Google Sheets)":"Ligne retirée ou corrigée dans le tableau des pisteurs",annuleLe:t,annulePar:ACTOR()}));await bt.commit();nA+=part.length}}
   return nA}
