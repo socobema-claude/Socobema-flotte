@@ -402,7 +402,7 @@ pre.msg{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:1
   <p class="note">Dans Google Sheets (dans Chrome, en mode « Site pour ordinateur ») : Fichier → Partager → Publier sur le web → Document entier → Microsoft Excel (.xlsx) → Publier, puis copiez le lien ici. Gardez ce lien secret : il permet de lire le tableau.</p>
   <p class="note">Pour voir dans le Journal qui a saisi chaque ligne : dans chaque feuille « PISTEUR », écrivez <b>Saisi par</b> en ligne 4 d'une colonne libre (G ou après), puis le nom de la personne sur chaque ligne saisie.</p>
   <p class="note" id="gsInfo"></p>
-  <p class="note" style="opacity:.6;margin:0">Version 21</p>
+  <p class="note" style="opacity:.6;margin:0">Version 22</p>
   <div id="gsMapBox" hidden style="border:1px solid #6b8f5e;border-radius:10px;padding:10px 12px;margin:8px 0">
     <b>Correspondance des noms</b>
     <p class="note" style="margin:4px 0 8px">Ces noms du tableau ne sont pas écrits comme sur la plateforme. Choisissez le pisteur de la plateforme qui correspond : ses opérations seront rattachées à lui, et le doublon créé depuis le tableau sera supprimé.</p>
@@ -891,6 +891,12 @@ function parseXl(wb){const out=[];
       rows.push({r,date:d||last,sacs:Math.max(0,Math.round(xlNum(cell("B"+r)))),kg:r1(kg),prix:Math.round(xlNum(cell("D"+r))),kor:cell("E"+r)==null?"":String(cell("E"+r)).trim().slice(0,10),remis:Math.round(remis),saisi:colS&&cell(colS+r)!=null?String(cell(colS+r)).trim().replace(/\s+/g," ").slice(0,60):""})}
     let nxt="";for(let i=rows.length-1;i>=0;i--){if(rows[i].date)nxt=rows[i].date;else rows[i].date=nxt}
     if(nom||rows.length)out.push({sheet:sn.trim(),nom:nom||sn.trim(),tel,rows})});
+  /* Onglet « TÉLÉPHONES » : colonne A = feuille (PISTEUR 01…), colonne C = téléphone, saisis à la main */
+  const tn=wb.SheetNames.find(n=>/^\s*(T[ÉE]L[ÉE]PHONES?|CONTACTS?)\s*$/i.test(n));
+  if(tn){const ws=wb.Sheets[tn],cell=a=>ws[a]?ws[a].v:null,T={};
+    for(let r=2;r<=200;r++){const f=String(cell("A"+r)||"").trim().toUpperCase().replace(/\s+/g," "),t=cell("C"+r);
+      if(/^PISTEUR \d+$/.test(f)&&t!=null&&String(t).trim())T[f]=String(t).replace(/[^\d+ ]/g,"").replace(/\s+/g," ").trim().slice(0,30)}
+    out.forEach(p=>{const k=p.sheet.toUpperCase().replace(/\s+/g," ");if(T[k])p.tel=T[k]})}
   return out}
 function xlPlan(data,produit,magId){
   const rawL=RAW.livraisons||[],rawM=RAW.mouvements||[],byId=new Map([...rawL,...rawM].map(x=>[x.id,x]));
